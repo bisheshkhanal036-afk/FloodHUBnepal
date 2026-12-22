@@ -55,18 +55,14 @@ from __future__ import annotations
 import logging
 
 import geopandas as gpd
-from pyproj import Transformer
 from shapely.geometry import box
 from shapely.geometry.base import BaseGeometry
-from shapely.ops import transform as shapely_transform
 
 from . import config
-from .aoi import AOI
+from .aoi import to_utm
 from .errors import BasinNotFoundError, DataSourceUnavailableError
 
 logger = logging.getLogger(__name__)
-
-_TO_UTM = Transformer.from_crs("EPSG:4326", "EPSG:32645", always_xy=True)
 
 # A rough, deliberately generous screening box around Nepal — used (a) to
 # decide which basins are even worth listing at GET /api/basins ("rough
@@ -98,10 +94,6 @@ NEPAL_BBOX_4326 = (80.0, 26.3, 88.3, 30.5)
 FULLY_IN_NEPAL_THRESHOLD = 0.98
 PARTIAL_ADEQUATE_THRESHOLD = 0.50
 
-SUPPORT_STATUS_FULLY_IN_NEPAL = "fully_in_nepal"
-SUPPORT_STATUS_PARTIAL_ADEQUATE = "partial_likely_adequate"
-SUPPORT_STATUS_DEGRADED = "likely_degraded_at_edges"
-
 SUPPORTED_BASIN_LEVELS = (8, 9)
 DEFAULT_BASIN_LEVEL = 8
 
@@ -119,33 +111,7 @@ _nepal_reference_geom_utm: BaseGeometry | None = None
 # measured at ~3s for the real ~547-basin Nepal-overlap set on a cold
 # cache; this makes every request after the first for the same set of
 # basins effectively free.
-_support_status_cache: dict[int, str] = {}
 _pct_in_nepal_cache: dict[int, float] = {}
-
-
-def _to_utm_geom(geom: BaseGeometry) -> BaseGeometry:
-    return shapely_transform(_TO_UTM.transform, geom)
-
-
-def to_utm_geom(geom: BaseGeometry) -> BaseGeometry:
-    """Public alias of _to_utm_geom — reused by sibling admin-boundary
-    modules (app/data/districts.py) that need the same EPSG:4326 ->
-    EPSG:32645 reprojection this module already does, without a second
-    pyproj.Transformer instance.
-    """
-    return _to_utm_geom(geom)
-
-
-def _check_level(level: int) -> None:
-    if level not in SUPPORTED_BASIN_LEVELS:
-        raise ValueError(
-            f"basins: level={level} is not supported; SUPPORTED_BASIN_LEVELS is {SUPPORTED_BASIN_LEVELS}"
-        )
-
-
-def _path_for_level(level: int):
-    _check_level(level)
-    return config.LOCAL_BASINS_PATH if level == 8 else config.LOCAL_BASINS_LEV09_PATH
 
 
 def _validate_basins_schema(gdf: gpd.GeoDataFrame, path) -> None:
@@ -166,11 +132,14 @@ def _validate_basins_schema(gdf: gpd.GeoDataFrame, path) -> None:
 
 
 def _load_basins(level: int = DEFAULT_BASIN_LEVEL) -> gpd.GeoDataFrame:
-    _check_level(level)
+    if level not in SUPPORTED_BASIN_LEVELS:
+        raise ValueError(
+            f"basins: level={level} is not supported; SUPPORTED_BASIN_LEVELS is {SUPPORTED_BASIN_LEVELS}"
+        )
     if level in _basins_gdf_by_level:
         return _basins_gdf_by_level[level]
 
-    path = _path_for_level(level)
+    path = config.LOCAL_BASINS_PATH if level == 8 else config.LOCAL_BASINS_LEV09_PATH
     if not path.exists():
         raise DataSourceUnavailableError(
             f"basins: no HydroBASINS level-{level} file at {path}. Download the Asia ('as') region, "
@@ -203,7 +172,6 @@ def reset_basins_cache() -> None:
     what a given HYBAS_ID even refers to.
     """
     _basins_gdf_by_level.clear()
-    _support_status_cache.clear()
     _pct_in_nepal_cache.clear()
 
 
@@ -216,7 +184,6 @@ def reset_nepal_boundary_cache() -> None:
     global _nepal_boundary_load_attempted, _nepal_reference_geom_utm
     _nepal_boundary_load_attempted = False
     _nepal_reference_geom_utm = None
-    _support_status_cache.clear()
     _pct_in_nepal_cache.clear()
 
 
@@ -249,15 +216,8 @@ def _load_nepal_reference_geom_utm() -> BaseGeometry:
         )
 
     _nepal_boundary_load_attempted = True
-    _nepal_reference_geom_utm = _to_utm_geom(geom_4326 if geom_4326 is not None else box(*NEPAL_BBOX_4326))
+    _nepal_reference_geom_utm = to_utm(geom_4326 if geom_4326 is not None else box(*NEPAL_BBOX_4326))
     return _nepal_reference_geom_utm
-
-
-def basin_area_km2(polygon: BaseGeometry) -> float:
-    """`polygon`'s own true area in km², reprojected to EPSG:32645
-    (SPEC.md, CRS convention: never compute area directly in degrees).
-    """
-    return _to_utm_geom(polygon).area / 1_000_000.0
 
 
 def pct_area_in_nepal(polygon: BaseGeometry) -> float:
@@ -266,7 +226,7 @@ def pct_area_in_nepal(polygon: BaseGeometry) -> float:
     proxy), computed in EPSG:32645. 0.0 for a degenerate (zero-area)
     polygon.
     """
-    basin_utm = _to_utm_geom(polygon)
+    basin_utm = to_utm(polygon)
     basin_area = basin_utm.area
     if basin_area <= 0:
         return 0.0
@@ -274,17 +234,16 @@ def pct_area_in_nepal(polygon: BaseGeometry) -> float:
     return basin_utm.intersection(nepal_utm).area / basin_area
 
 
-def classify_support_status(polygon: BaseGeometry) -> str:
-    """fully_in_nepal / partial_likely_adequate / likely_degraded_at_edges
-    — see the threshold constants above for the exact cutoffs and the
-    reasoning behind them.
-    """
-    pct = pct_area_in_nepal(polygon)
+def _support_status(pct: float) -> str:
     if pct >= FULLY_IN_NEPAL_THRESHOLD:
-        return SUPPORT_STATUS_FULLY_IN_NEPAL
+        return "fully_in_nepal"
     if pct >= PARTIAL_ADEQUATE_THRESHOLD:
-        return SUPPORT_STATUS_PARTIAL_ADEQUATE
-    return SUPPORT_STATUS_DEGRADED
+        return "partial_likely_adequate"
+    return "likely_degraded_at_edges"
+
+
+def classify_support_status(polygon: BaseGeometry) -> str:
+    return _support_status(pct_area_in_nepal(polygon))
 
 
 def get_basin_pct_in_nepal(hybas_id: int, level: int = DEFAULT_BASIN_LEVEL) -> float:
@@ -300,21 +259,7 @@ def get_basin_pct_in_nepal(hybas_id: int, level: int = DEFAULT_BASIN_LEVEL) -> f
 
 
 def get_basin_support_status(hybas_id: int, level: int = DEFAULT_BASIN_LEVEL) -> str:
-    """classify_support_status(basin.geometry) for the basin identified by
-    hybas_id, cached — see the module-level cache comment above. This is
-    what GET /api/basins and GET /api/basins/{hybas_id} actually call,
-    not classify_support_status directly.
-    """
-    if hybas_id not in _support_status_cache:
-        pct = get_basin_pct_in_nepal(hybas_id, level=level)  # populates/reuses that cache too
-        if pct >= FULLY_IN_NEPAL_THRESHOLD:
-            status = SUPPORT_STATUS_FULLY_IN_NEPAL
-        elif pct >= PARTIAL_ADEQUATE_THRESHOLD:
-            status = SUPPORT_STATUS_PARTIAL_ADEQUATE
-        else:
-            status = SUPPORT_STATUS_DEGRADED
-        _support_status_cache[hybas_id] = status
-    return _support_status_cache[hybas_id]
+    return _support_status(get_basin_pct_in_nepal(hybas_id, level=level))
 
 
 def list_basins_overlapping_nepal(level: int = DEFAULT_BASIN_LEVEL) -> gpd.GeoDataFrame:
@@ -345,16 +290,3 @@ def get_basin(hybas_id: int, level: int = DEFAULT_BASIN_LEVEL):
     if isinstance(row, gpd.GeoDataFrame):
         row = row.iloc[0]
     return row
-
-
-def basin_to_aoi(hybas_id: int, level: int = DEFAULT_BASIN_LEVEL) -> AOI:
-    """The bridge from a selected basin to the existing AOI pipeline:
-    bbox_4326 is the basin polygon's bounding envelope (derived
-    automatically), polygon is the true basin geometry. Every existing
-    AOI-consuming function keeps operating on bbox_4326/bounds_utm
-    exactly as it does for a hand-drawn bbox AOI.
-    """
-    basin = get_basin(hybas_id, level=level)
-    polygon = basin.geometry
-    minx, miny, maxx, maxy = polygon.bounds
-    return AOI(bbox_4326=(minx, miny, maxx, maxy), polygon=polygon)

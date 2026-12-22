@@ -82,9 +82,9 @@ from __future__ import annotations
 
 import logging
 import math
+from dataclasses import dataclass
 
 import numpy as np
-import rasterio
 from rasterio.windows import Window, from_bounds
 
 from . import config
@@ -93,8 +93,7 @@ from .attribution import METEOR_FLOOD_ATTRIBUTION
 from .cache import cached_or_compute
 from .errors import DataSourceUnavailableError
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .local_source import find_local_raster_covering_aoi
-from .nodata import require_defined_nodata
+from .local_source import find_local_raster_covering_aoi, read_window
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +132,7 @@ _PERMANENT_WATER_DEPTH_M = 5.0
 _WINDOW_MARGIN_PX = 2
 
 
-def _whole_pixel_window(aoi: AOI, transform) -> Window:
+def _whole_pixel_window(aoi: AOI, ds) -> Window:
     """Same defensive expansion as chirps.py's own `_whole_pixel_window`
     (see that module's docstring for the real sub-pixel-window bug this
     guards against) -- METEOR's ~90m native pixels are coarser than
@@ -149,7 +148,7 @@ def _whole_pixel_window(aoi: AOI, transform) -> Window:
     dem.py/chirps.py's own `_read_local_window` -- rely on the same
     property, unbuffered).
     """
-    window = from_bounds(*aoi.bbox_4326, transform=transform)
+    window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
     col_off = max(0, math.floor(window.col_off) - _WINDOW_MARGIN_PX)
     row_off = max(0, math.floor(window.row_off) - _WINDOW_MARGIN_PX)
     col_end = math.ceil(window.col_off + window.width) + _WINDOW_MARGIN_PX
@@ -159,21 +158,14 @@ def _whole_pixel_window(aoi: AOI, transform) -> Window:
     return Window(col_off, row_off, width, height)
 
 
+@dataclass
 class MeteorFloodResult:
-    def __init__(
-        self,
-        depth_m: np.ndarray,
-        grid: AOIGrid,
-        nodata: float,
-        source_used: str,
-        warning: str | None,
-    ):
-        self.depth_m = depth_m
-        self.grid = grid
-        self.nodata = nodata
-        self.source_used = source_used
-        self.warning = warning
-        self.attribution = METEOR_FLOOD_ATTRIBUTION
+    depth_m: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    source_used: str
+    warning: str | None = None
+    attribution: str = METEOR_FLOOD_ATTRIBUTION
 
 
 def _resolve_sentinels(raw: np.ndarray) -> np.ndarray:
@@ -193,20 +185,11 @@ def _resolve_sentinels(raw: np.ndarray) -> np.ndarray:
     return depth
 
 
-def _read_local_window(path, aoi: AOI):
-    with rasterio.open(path) as ds:
-        window = _whole_pixel_window(aoi, ds.transform)
-        data = ds.read(1, window=window)
-        window_transform = ds.window_transform(window)
-        crs = ds.crs
-    return data, window_transform, crs
-
-
 def get_meteor_flood_hazard(aoi: AOI) -> MeteorFloodResult:
     def _compute() -> MeteorFloodResult:
         filename = f"{config.METEOR_FLOOD_TYPE}_{config.METEOR_FLOOD_RETURN_PERIOD}.tif"
-        match = find_local_raster_covering_aoi(config.LOCAL_METEOR_FLOOD_DIR, aoi, patterns=(filename,))
-        if match is None:
+        path = find_local_raster_covering_aoi(config.LOCAL_METEOR_FLOOD_DIR, aoi, patterns=(filename,))
+        if path is None:
             raise DataSourceUnavailableError(
                 f"meteor_flood: no local {filename!r} covering this AOI found in "
                 f"{config.LOCAL_METEOR_FLOOD_DIR} -- there is no live cloud fallback for METEOR's "
@@ -217,9 +200,8 @@ def get_meteor_flood_hazard(aoi: AOI) -> MeteorFloodResult:
                 "app/data/config.py's LOCAL_METEOR_FLOOD_DIR comment for the naming convention)."
             )
 
-        logger.info("meteor_flood: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, match.path)
-        array, transform, crs = _read_local_window(match.path, aoi)
-        source_used = f"local:{match.path.name}"
+        logger.info("meteor_flood: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, path)
+        array, transform, crs, _ = read_window(path, aoi, _whole_pixel_window)
 
         # Both raw sentinels are resolved to real depth values BEFORE
         # reprojection (see _resolve_sentinels' own docstring) -- there is
@@ -236,7 +218,6 @@ def get_meteor_flood_hazard(aoi: AOI) -> MeteorFloodResult:
             depth_native, transform, crs, grid,
             kind="continuous", src_nodata=None, dst_nodata=METEOR_FLOOD_OUTPUT_NODATA, dtype=np.float32,
         )
-        nodata = require_defined_nodata(METEOR_FLOOD_OUTPUT_NODATA, "flood_hazard_meteor")
 
         # No coverage-gap warning any more (see this module's own
         # docstring) -- every pixel this reprojection could possibly
@@ -247,8 +228,6 @@ def get_meteor_flood_hazard(aoi: AOI) -> MeteorFloodResult:
         # produce it (an AOI extending beyond this GeoTIFF's own raster
         # bounds entirely, which -- since it covers all of Nepal -- this
         # app's real AOIs never do in practice).
-        return MeteorFloodResult(
-            depth_m=depth_resampled, grid=grid, nodata=nodata, source_used=source_used, warning=None
-        )
+        return MeteorFloodResult(depth_resampled, grid, METEOR_FLOOD_OUTPUT_NODATA, f"local:{path.name}")
 
     return cached_or_compute("flood_hazard_meteor", aoi, _compute)

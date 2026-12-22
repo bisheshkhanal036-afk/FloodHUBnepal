@@ -34,10 +34,3 @@ class AHPConsistencyError(ValueError):
             for f in failures
         )
         super().__init__(f"Inconsistent pairwise comparison matrix/matrices: {summary}")
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "error": "ahp_consistency_check_failed",
-            "message": str(self),
-            "failures": self.failures,
-        }

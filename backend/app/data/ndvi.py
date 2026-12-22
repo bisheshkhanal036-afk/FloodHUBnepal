@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 import urllib.request
+from dataclasses import dataclass
 
 import numpy as np
 import rasterio
@@ -42,7 +43,7 @@ from .attribution import NDVI_ATTRIBUTION
 from .cache import cached_or_compute
 from .errors import DataSourceUnavailableError
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .local_source import find_local_raster_covering_aoi
+from .local_source import read_local_or_cloud
 
 logger = logging.getLogger(__name__)
 
@@ -56,13 +57,13 @@ _RED_ASSET = "red"   # Sentinel-2 B04
 _NIR_ASSET = "nir"   # Sentinel-2 B08
 
 
+@dataclass
 class NDVIResult:
-    def __init__(self, ndvi: np.ndarray, grid: AOIGrid, nodata: float, source_used: str):
-        self.ndvi = ndvi
-        self.grid = grid
-        self.nodata = nodata
-        self.source_used = source_used
-        self.attribution = NDVI_ATTRIBUTION
+    ndvi: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    source_used: str
+    attribution: str = NDVI_ATTRIBUTION
 
 
 def _find_s2_scene(aoi: AOI) -> dict:
@@ -123,17 +124,9 @@ def _boa_offset_for_item(item: dict) -> float:
 
 
 def _read_band_window(url: str, aoi: AOI):
-    """Windowed read of one Sentinel-2 COG (in its own UTM CRS) clipped to
-    the AOI. Returns (array, transform, crs). The AOI bbox (EPSG:4326) is
-    reprojected into the dataset's CRS first, since S2 COGs are UTM, not
-    lat/lon.
-    """
     with rasterio.open(url) as ds:
-        ds_bounds = transform_bounds("EPSG:4326", ds.crs, *aoi.bbox_4326)
-        window = from_bounds(*ds_bounds, transform=ds.transform)
-        data = ds.read(1, window=window, boundless=True, fill_value=0)
-        window_transform = ds.window_transform(window)
-        return data, window_transform, ds.crs
+        window = _reprojected_window(aoi, ds)
+        return ds.read(1, window=window, boundless=True, fill_value=0), ds.window_transform(window), ds.crs
 
 
 def _fetch_ndvi_from_s2(aoi: AOI):
@@ -170,33 +163,20 @@ def _fetch_ndvi_from_s2(aoi: AOI):
     return ndvi.astype("float32"), transform, crs, NDVI_OUTPUT_NODATA
 
 
-def _read_local_window(path, aoi: AOI):
-    with rasterio.open(path) as ds:
-        ds_bounds = transform_bounds("EPSG:4326", ds.crs, *aoi.bbox_4326)
-        window = from_bounds(*ds_bounds, transform=ds.transform)
-        data = ds.read(1, window=window)
-        window_transform = ds.window_transform(window)
-        return data, window_transform, ds.crs, ds.nodata
+def _reprojected_window(aoi: AOI, ds):
+    return from_bounds(*transform_bounds("EPSG:4326", ds.crs, *aoi.bbox_4326), transform=ds.transform)
 
 
 def get_ndvi(aoi: AOI) -> NDVIResult:
     def _compute() -> NDVIResult:
-        match = find_local_raster_covering_aoi(config.LOCAL_NDVI_DIR, aoi)
-        if match:
-            logger.info("ndvi: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, match.path)
-            array, transform, crs, src_nodata = _read_local_window(match.path, aoi)
-            source_used = f"local:{match.path.name}"
-        else:
-            logger.info("ndvi: no local coverage for aoi=%s, computing from Sentinel-2 (STAC)", aoi.bbox_4326)
-            array, transform, crs, src_nodata = _fetch_ndvi_from_s2(aoi)
-            source_used = "sentinel-2-l2a"
-
+        array, transform, crs, src_nodata, source_used = read_local_or_cloud(
+            "ndvi", config.LOCAL_NDVI_DIR, aoi, _fetch_ndvi_from_s2, "sentinel-2-l2a", _reprojected_window
+        )
         grid = compute_aoi_grid(aoi.bounds_utm)
-        # Continuous data: bilinear resampling (SPEC.md §2.2).
         ndvi = reproject_to_grid(
             array, transform, crs, grid,
             kind="continuous", src_nodata=src_nodata, dst_nodata=NDVI_OUTPUT_NODATA, dtype="float32",
         )
-        return NDVIResult(ndvi=ndvi, grid=grid, nodata=NDVI_OUTPUT_NODATA, source_used=source_used)
+        return NDVIResult(ndvi, grid, NDVI_OUTPUT_NODATA, source_used)
 
     return cached_or_compute("ndvi", aoi, _compute)

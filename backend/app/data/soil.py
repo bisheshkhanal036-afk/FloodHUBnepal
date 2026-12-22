@@ -89,21 +89,17 @@ reads windows the same direct way dem.py/worldcover.py/population.py do.
 
 from __future__ import annotations
 
-import logging
+from dataclasses import dataclass
 
 import numpy as np
 import rasterio
-from rasterio.windows import from_bounds
 
 from . import config
 from .aoi import AOI
 from .attribution import SOIL_ATTRIBUTION
 from .cache import cached_or_compute
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .local_source import find_local_raster_covering_aoi
-from .nodata import require_defined_nodata
-
-logger = logging.getLogger(__name__)
+from .local_source import read_local_or_cloud, read_window
 
 SOIL_OUTPUT_NODATA = -9999.0
 
@@ -112,13 +108,13 @@ SOIL_OUTPUT_NODATA = -9999.0
 _SOURCE_NODATA = 255
 
 
+@dataclass
 class SoilInfiltrationResult:
-    def __init__(self, sand_pct: np.ndarray, grid: AOIGrid, nodata: float, source_used: str):
-        self.sand_pct = sand_pct
-        self.grid = grid
-        self.nodata = nodata
-        self.source_used = source_used
-        self.attribution = SOIL_ATTRIBUTION
+    sand_pct: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    source_used: str
+    attribution: str = SOIL_ATTRIBUTION
 
 
 def _mask_nodata(raw: np.ndarray, src_nodata: float) -> tuple[np.ndarray, float]:
@@ -138,54 +134,22 @@ def _mask_nodata(raw: np.ndarray, src_nodata: float) -> tuple[np.ndarray, float]
 
 
 def _fetch_sand_from_cloud(aoi: AOI):
-    """Live windowed read from OpenLandMap's single global sand-content
-    GeoTIFF (Cloud-Optimized). Isolated as its own function so tests can
-    mock exactly this call for the cloud-fallback path without touching
-    the network -- same pattern as dem.py/worldcover.py/population.py's
-    own fetch functions.
-    """
-    logger.info("soil: cloud fallback, fetching window from %s", config.OPENLANDMAP_SAND_TIF_URL)
     with rasterio.Env(**config.GDAL_HTTP_RETRY_ENV):
-        with rasterio.open(config.OPENLANDMAP_SAND_TIF_URL) as ds:
-            window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
-            data = ds.read(1, window=window)
-            window_transform = ds.window_transform(window)
-            crs = ds.crs
-            src_nodata = ds.nodata
-    return data, window_transform, crs, src_nodata
-
-
-def _read_local_window(path, aoi: AOI):
-    with rasterio.open(path) as ds:
-        window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
-        data = ds.read(1, window=window)
-        window_transform = ds.window_transform(window)
-        crs = ds.crs
-        src_nodata = ds.nodata
-    return data, window_transform, crs, src_nodata
+        return read_window(config.OPENLANDMAP_SAND_TIF_URL, aoi)
 
 
 def get_soil_infiltration(aoi: AOI) -> SoilInfiltrationResult:
     def _compute() -> SoilInfiltrationResult:
-        match = find_local_raster_covering_aoi(config.LOCAL_SOIL_DIR, aoi)
-        if match:
-            logger.info("soil: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, match.path)
-            array, transform, crs, src_nodata = _read_local_window(match.path, aoi)
-            source_used = f"local:{match.path.name}"
-        else:
-            logger.info("soil: no local coverage for aoi=%s, falling back to cloud (OpenLandMap)", aoi.bbox_4326)
-            array, transform, crs, src_nodata = _fetch_sand_from_cloud(aoi)
-            source_used = "openlandmap:sand.wfraction_usda.3a1a1a_m_250m_b0cm"
-
+        array, transform, crs, src_nodata, source_used = read_local_or_cloud(
+            "soil", config.LOCAL_SOIL_DIR, aoi, _fetch_sand_from_cloud,
+            "openlandmap:sand.wfraction_usda.3a1a1a_m_250m_b0cm",
+        )
         percent_native, working_nodata = _mask_nodata(array, src_nodata if src_nodata is not None else _SOURCE_NODATA)
-
         grid = compute_aoi_grid(aoi.bounds_utm)
-        percent_resampled = reproject_to_grid(
+        sand_pct = reproject_to_grid(
             percent_native, transform, crs, grid,
             kind="continuous", src_nodata=working_nodata, dst_nodata=SOIL_OUTPUT_NODATA, dtype=np.float32,
         )
-        nodata = require_defined_nodata(SOIL_OUTPUT_NODATA, "soil")
-
-        return SoilInfiltrationResult(sand_pct=percent_resampled, grid=grid, nodata=nodata, source_used=source_used)
+        return SoilInfiltrationResult(sand_pct, grid, SOIL_OUTPUT_NODATA, source_used)
 
     return cached_or_compute("soil_infiltration", aoi, _compute)

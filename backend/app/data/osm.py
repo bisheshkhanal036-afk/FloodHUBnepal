@@ -45,6 +45,7 @@ tier 1 is populated) occasions this fallback tier is actually used.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -70,19 +71,19 @@ _EMPTY_GEOMETRY_COLUMNS = ["geometry"]
 WATERWAY_TAGS = ["river", "stream", "canal"]
 
 
+@dataclass
 class OSMResult:
-    def __init__(self, buildings: gpd.GeoDataFrame, roads: gpd.GeoDataFrame, source_used: str):
-        self.buildings = buildings
-        self.roads = roads
-        self.source_used = source_used
-        self.attribution = OSM_ATTRIBUTION
+    buildings: gpd.GeoDataFrame
+    roads: gpd.GeoDataFrame
+    source_used: str
+    attribution: str = OSM_ATTRIBUTION
 
 
+@dataclass
 class WaterwaysResult:
-    def __init__(self, waterways: gpd.GeoDataFrame, source_used: str):
-        self.waterways = waterways
-        self.source_used = source_used
-        self.attribution = OSM_ATTRIBUTION
+    waterways: gpd.GeoDataFrame
+    source_used: str
+    attribution: str = OSM_ATTRIBUTION
 
 
 def _empty_geodataframe() -> gpd.GeoDataFrame:

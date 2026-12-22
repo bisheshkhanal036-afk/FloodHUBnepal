@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from affine import Affine
+from rasterio.features import rasterize
 from rasterio.warp import Resampling
 from rasterio.warp import reproject as rio_reproject
 
@@ -106,3 +107,20 @@ def reproject_to_grid(
         resampling=_RESAMPLING_BY_KIND[kind],
     )
     return destination
+
+
+def rasterize_features(features, grid: AOIGrid, *, all_touched: bool) -> np.ndarray | None:
+    """1 where a feature covers the pixel, else 0; None if there are no usable geometries."""
+    if features.crs is not None and str(features.crs) != grid.crs:
+        features = features.to_crs(grid.crs)
+    geoms = [geom for geom in features.geometry if geom is not None and not geom.is_empty]
+    if not geoms:
+        return None
+    return rasterize(
+        ((geom, 1) for geom in geoms),
+        out_shape=(grid.height, grid.width),
+        transform=grid.transform,
+        fill=0,
+        all_touched=all_touched,
+        dtype=np.uint8,
+    )

@@ -10,10 +10,8 @@ back onto that schema's `weights` field when a result is persisted.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from .core import PairwiseResult
-from .hierarchy import HierarchyResult
 
 
 class PairwiseMatrixInput(BaseModel):
@@ -34,6 +32,8 @@ class AHPComputeRequest(BaseModel):
 
 
 class WorstPairOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     item_i: str
     item_j: str
     judgment: float
@@ -41,6 +41,8 @@ class WorstPairOut(BaseModel):
 
 
 class PairwiseResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     items: list[str]
     matrix: list[list[float]]
     eigenvector_weights: list[float] = Field(..., description="Primary: exact eigenvector method (Saaty, 1980).")
@@ -52,26 +54,10 @@ class PairwiseResultOut(BaseModel):
     consistent: bool = Field(..., description="True iff consistency_ratio < 0.10.")
     worst_pairs: list[WorstPairOut] = Field(default_factory=list)
 
-    @classmethod
-    def from_result(cls, result: PairwiseResult) -> "PairwiseResultOut":
-        return cls(
-            items=result.items,
-            matrix=result.matrix,
-            eigenvector_weights=result.eigenvector_weights,
-            approximate_weights=result.approximate_weights,
-            lambda_max=result.lambda_max,
-            consistency_index=result.consistency_index,
-            random_index=result.random_index,
-            consistency_ratio=result.consistency_ratio,
-            consistent=result.consistent,
-            worst_pairs=[
-                WorstPairOut(item_i=p.item_i, item_j=p.item_j, judgment=p.judgment, epsilon=p.epsilon)
-                for p in result.worst_pairs
-            ],
-        )
-
 
 class AHPComputeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     cluster_comparison: PairwiseResultOut
     within_cluster_comparisons: dict[str, PairwiseResultOut]
     final_weights: dict[str, float] = Field(
@@ -89,16 +75,3 @@ class AHPComputeResponse(BaseModel):
         default_factory=list,
         description="Canonical clusters with no within_cluster_comparisons entry yet. Empty iff complete is True.",
     )
-
-    @classmethod
-    def from_hierarchy_result(cls, result: HierarchyResult) -> "AHPComputeResponse":
-        return cls(
-            cluster_comparison=PairwiseResultOut.from_result(result.cluster_comparison),
-            within_cluster_comparisons={
-                name: PairwiseResultOut.from_result(r)
-                for name, r in result.within_cluster_comparisons.items()
-            },
-            final_weights=result.final_weights,
-            complete=result.complete,
-            missing_clusters=result.missing_clusters,
-        )

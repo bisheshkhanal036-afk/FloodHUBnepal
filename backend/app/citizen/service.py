@@ -41,6 +41,7 @@ from app.data.aoi import AOI
 from app.data.cache import cached_or_compute
 from app.overlay.compute import RISK_SURFACE_NODATA, CriterionRaster
 from app.overlay.service import OverlayCriterionRequest, compute_overlay
+from app.overlay.sources import _raw_layer_for_source
 
 from .context import (
     NearestRiver,
@@ -136,21 +137,7 @@ def _quantile_rules(values: np.ndarray, criterion_id: str) -> list[dict]:
     return [{"min": edges[i], "max": edges[i + 1], "risk_class": classes[i]} for i in range(N_CLASSES)]
 
 
-_RAW_SOURCE = {
-    "hand": ("app.data.hydrology", "get_hand", "hand", "m"),
-    "dem_elevation": ("app.data.dem", "get_dem", "elevation_m", "m"),
-    "dem_slope": ("app.data.dem", "get_dem", "slope_degrees", "°"),
-    "twi": ("app.data.hydrology", "get_twi", "twi", ""),
-    "drainage_density": ("app.data.hydrology", "get_drainage_density", "drainage_density", "km/km²"),
-}
-
-
-def _raw_layer(aoi: AOI, criterion_id: str):
-    import importlib
-
-    mod_name, fn_name, attr, unit = _RAW_SOURCE[criterion_id]
-    res = getattr(importlib.import_module(mod_name), fn_name)(aoi)
-    return getattr(res, attr), res.nodata, unit
+_UNIT = {"hand": "m", "dem_elevation": "m", "dem_slope": "°", "twi": "", "drainage_density": "km/km²"}
 
 
 @dataclass
@@ -241,8 +228,8 @@ def _load_pilot_surface() -> PilotSurface:
         criteria: list[OverlayCriterionRequest] = []
 
         for cid in CITIZEN_CRITERIA:
-            arr, nodata, unit = _raw_layer(aoi, cid)
-            raw[cid] = (arr, nodata, unit)
+            arr, _grid, nodata, _attribution, _warning = _raw_layer_for_source(aoi, cid)
+            raw[cid] = (arr, nodata, _UNIT[cid])
             usable = arr[(arr != nodata) & np.isfinite(arr)]
             criteria.append(
                 OverlayCriterionRequest(

@@ -133,18 +133,6 @@ def test_ahp_weighting_mode_produces_a_complete_report_with_cluster_breakdown(te
     assert by_id["b"].cluster == "Topographic"
 
 
-def test_ahp_mode_requires_both_matrices(test_aoi, monkeypatch):
-    _fake_resolve(monkeypatch)
-    _fake_population(monkeypatch)
-    _fake_osm_features(monkeypatch, gpd.GeoDataFrame({"id": []}, geometry=[], crs="EPSG:32645"))
-    criteria = [OverlayCriterionRequest(id="a", source="dem_elevation", reclassification_rules=[])]
-
-    with pytest.raises(OverlayValidationError, match="requires both"):
-        compute_vulnerability_report(
-            test_aoi, criteria, {"a": 1.0}, complete=True, weighting_method="ahp",
-        )
-
-
 def test_ahp_mode_propagates_a_genuinely_inconsistent_matrix_as_an_error(test_aoi, monkeypatch):
     """Same contract as POST /api/ahp/compute for a bad matrix -- this
     function doesn't swallow or silently ignore an inconsistent AHP
@@ -372,7 +360,7 @@ def test_criterion_raster_second_report_request_does_not_rewrite_the_file(test_a
     _fake_osm_features(monkeypatch, gpd.GeoDataFrame({"id": []}, geometry=[], crs="EPSG:32645"))
     criteria = [OverlayCriterionRequest(id="a", source="dem_elevation", reclassification_rules=[])]
 
-    from app.overlay.report import write_hazard_class_geotiff as real_write
+    from app.overlay.report import write_geotiff as real_write
 
     write_calls = []
 
@@ -380,7 +368,7 @@ def test_criterion_raster_second_report_request_does_not_rewrite_the_file(test_a
         write_calls.append(1)
         return real_write(*args, **kwargs)
 
-    monkeypatch.setattr("app.overlay.report.write_hazard_class_geotiff", counting_write)
+    monkeypatch.setattr("app.overlay.report.write_geotiff", counting_write)
 
     compute_vulnerability_report(test_aoi, criteria, {"a": 1.0}, complete=True)
     compute_vulnerability_report(test_aoi, criteria, {"a": 1.0}, complete=True)

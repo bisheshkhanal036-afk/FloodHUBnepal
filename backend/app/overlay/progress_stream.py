@@ -26,24 +26,18 @@ import threading
 from collections.abc import Iterator
 
 from app.data.aoi import AOI
-from app.data.errors import DataSourceUnavailableError, NodataValidationError, ReclassificationError
+from app.data.errors import DataSourceUnavailableError, ReclassificationError
 
 from .errors import OverlayValidationError
 from .models import OverlayComputeResponse
 from .service import OverlayCriterionRequest, compute_overlay
 
-# Errors compute_overlay/its callees are documented to raise for a bad
-# request or an unavailable data source -- the same set POST /compute's
-# own (non-streaming) handler catches and translates to a 4xx/5xx. An SSE
-# response's HTTP status is already 200 by the time streaming starts, so
-# these can't become HTTP status codes here the way they do there; they
-# become an in-band "error" event instead (see _stream_compute_events).
-_KNOWN_ERROR_TYPES = (
-    OverlayValidationError,
-    NodataValidationError,
-    ReclassificationError,
-    DataSourceUnavailableError,
-)
+# The response status is already 200 once streaming starts, so failures are sent as an in-band "error" event.
+_ERROR_CODES = {
+    OverlayValidationError: "overlay_validation_error",
+    ReclassificationError: "overlay_data_error",
+    DataSourceUnavailableError: "data_source_unavailable",
+}
 
 
 def _sse_line(event_type: str, payload: dict) -> str:
@@ -68,16 +62,8 @@ def stream_compute_events(
         try:
             result = compute_overlay(aoi, criteria, final_weights, complete, on_progress=events.put)
             events.put(("done", result))
-        except _KNOWN_ERROR_TYPES as exc:
-            error_type = {
-                OverlayValidationError: "overlay_validation_error",
-                NodataValidationError: "overlay_data_error",
-                ReclassificationError: "overlay_data_error",
-                DataSourceUnavailableError: "data_source_unavailable",
-            }[type(exc)]
-            events.put(("error", error_type, str(exc)))
-        except Exception as exc:  # noqa: BLE001 -- deliberately broad: must still reach the client, not vanish
-            events.put(("error", "internal_error", str(exc)))
+        except Exception as exc:
+            events.put(("error", _ERROR_CODES.get(type(exc), "internal_error"), str(exc)))
         finally:
             events.put(DONE)
 

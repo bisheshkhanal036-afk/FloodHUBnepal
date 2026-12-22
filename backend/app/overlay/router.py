@@ -10,22 +10,20 @@ from fastapi import APIRouter, HTTPException
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
-from app.ahp.errors import AHPConsistencyError, AHPValidationError
 from app.data import config
-from app.data.errors import DataSourceUnavailableError, NodataValidationError, ReclassificationError
+from app.data.errors import ReclassificationError
 from app.data.validation_extent import get_validation_extent_geojson, list_validation_events
 
 from .breaks import compute_criterion_breaks
 from .errors import OverlayValidationError
 from .hazard_classes import materialize_hazard_classes_from_risk_surface_tif
 from .meteor_comparison import compare_risk_surface_to_meteor
-from .meteor_tile_proxy import MeteorTileNotFoundError, fetch_meteor_flood_tile
+from .meteor_tile_proxy import fetch_meteor_flood_tile
 from .models import (
     CompareMeteorRequest,
     CompareMeteorResponse,
     CriterionBreaksRequest,
     CriterionBreaksResponse,
-    FrequencyRatioClassOut,
     OverlayComputeRequest,
     OverlayComputeResponse,
     ValidateRequest,
@@ -39,14 +37,7 @@ from .report import compute_vulnerability_report
 from .service import compute_overlay
 from .shelter_models import ShelterIdentificationRequest, ShelterIdentificationResponse
 from .shelters import identify_shelter_sites
-from .urls import (
-    CRITERION_RASTER_PATH_PATTERN,
-    HAZARD_CLASSES_PATH_PATTERN,
-    METEOR_FLOOD_TILE_PATH_PATTERN,
-    RISK_SURFACE_PATH_PATTERN,
-    ROUTER_PREFIX,
-    VALIDATION_EXTENT_GEOJSON_PATH_PATTERN,
-)
+from .urls import ROUTER_PREFIX
 from .validate import validate_risk_surface
 
 router = APIRouter(prefix=ROUTER_PREFIX, tags=["overlay"])
@@ -66,14 +57,7 @@ def compute(payload: OverlayComputeRequest) -> OverlayComputeResponse:
     aoi = payload.aoi.to_domain()
     criteria = [c.to_domain() for c in payload.criteria]
 
-    try:
-        result = compute_overlay(aoi, criteria, payload.final_weights, payload.complete)
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except (NodataValidationError, ReclassificationError) as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_data_error", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
+    result = compute_overlay(aoi, criteria, payload.final_weights, payload.complete)
 
     return OverlayComputeResponse.from_overlay_result(result)
 
@@ -122,12 +106,7 @@ def criteria_breaks(payload: CriterionBreaksRequest) -> CriterionBreaksResponse:
     """
     aoi = payload.aoi.to_domain()
 
-    try:
-        result = compute_criterion_breaks(aoi, payload.source, payload.stream_threshold_cells)
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
+    result = compute_criterion_breaks(aoi, payload.source, payload.stream_threshold_cells)
 
     return CriterionBreaksResponse(**result)
 
@@ -142,7 +121,7 @@ def validation_events() -> list[ValidationEventOut]:
     return [ValidationEventOut(key=key, label=label) for key, label in list_validation_events().items()]
 
 
-@router.get(VALIDATION_EXTENT_GEOJSON_PATH_PATTERN)
+@router.get("/validation-events/{event}/extent.geojson")
 def validation_extent_geojson(event: str) -> dict:
     """The named event's real flood-extent polygon as GeoJSON, ready for
     a MapLibre GeoJSON source -- the reference-overlay counterpart to
@@ -160,29 +139,16 @@ def validation_extent_geojson(event: str) -> dict:
     what a 404 means here); 503 if the event is registered but its local
     file is missing.
     """
-    try:
-        return get_validation_extent_geojson(event)
-    except DataSourceUnavailableError as exc:
-        if event not in config.VALIDATION_EVENTS:
-            raise HTTPException(status_code=404, detail={"error": "validation_event_not_found", "message": str(exc)}) from exc
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
-
-
-def _frequency_ratio_out(fr) -> list[FrequencyRatioClassOut]:
-    """Shared by /validate and /compare-meteor -- both build their own
-    `frequency_ratio` response field from a frequency_ratio.FrequencyRatioResult
-    the exact same way.
-    """
-    return [
-        FrequencyRatioClassOut(
-            hazard_class=c.hazard_class,
-            hazard_label=c.hazard_label,
-            pixel_count=c.pixel_count,
-            flooded_pixel_count=c.flooded_pixel_count,
-            flooded_fraction=c.flooded_fraction,
+    if event not in config.VALIDATION_EVENTS:
+        registered = sorted(config.VALIDATION_EVENTS)
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "validation_event_not_found",
+                "message": f"validation_extent: unrecognized event {event!r}; registered events are {registered!r}",
+            },
         )
-        for c in fr.by_class
-    ]
+    return get_validation_extent_geojson(event)
 
 
 @router.post("/validate", response_model=ValidateResponse)
@@ -215,20 +181,13 @@ def validate(payload: ValidateRequest) -> ValidateResponse:
     aoi = payload.aoi.to_domain()
     criteria = [c.to_domain() for c in payload.criteria]
 
-    try:
-        result = validate_risk_surface(aoi, criteria, payload.final_weights, payload.complete, payload.event)
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except (NodataValidationError, ReclassificationError) as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_data_error", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
+    result = validate_risk_surface(aoi, criteria, payload.final_weights, payload.complete, payload.event)
 
     sr = result.success_rate
     return ValidateResponse(
         auc=sr.auc,
         curve=sr.curve,
-        frequency_ratio=_frequency_ratio_out(result.frequency_ratio),
+        frequency_ratio=result.frequency_ratio.by_class,
         monotonic=result.frequency_ratio.monotonic,
         n_valid_pixels=sr.n_valid_pixels,
         n_observed_flooded_pixels=sr.n_observed_flooded_pixels,
@@ -267,20 +226,13 @@ def compare_meteor(payload: CompareMeteorRequest) -> CompareMeteorResponse:
     aoi = payload.aoi.to_domain()
     criteria = [c.to_domain() for c in payload.criteria]
 
-    try:
-        result = compare_risk_surface_to_meteor(aoi, criteria, payload.final_weights, payload.complete)
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except (NodataValidationError, ReclassificationError) as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_data_error", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
+    result = compare_risk_surface_to_meteor(aoi, criteria, payload.final_weights, payload.complete)
 
     sr = result.success_rate
     return CompareMeteorResponse(
         auc=sr.auc,
         curve=sr.curve,
-        frequency_ratio=_frequency_ratio_out(result.frequency_ratio),
+        frequency_ratio=result.frequency_ratio.by_class,
         monotonic=result.frequency_ratio.monotonic,
         n_valid_pixels=sr.n_valid_pixels,
         n_meteor_flooded_pixels=sr.n_observed_flooded_pixels,
@@ -292,7 +244,12 @@ def compare_meteor(payload: CompareMeteorRequest) -> CompareMeteorResponse:
     )
 
 
-@router.get(RISK_SURFACE_PATH_PATTERN)
+def _risk_surface_not_found(cache_key: str) -> HTTPException:
+    message = f"no risk surface cached for cache_key={cache_key!r}; compute it first via POST {ROUTER_PREFIX}/compute"
+    return HTTPException(status_code=404, detail={"error": "risk_surface_not_found", "message": message})
+
+
+@router.get("/risk_surface/{cache_key}.tif")
 def get_risk_surface_file(cache_key: str = PathParam(..., pattern=r"^[a-f0-9]{64}$")) -> FileResponse:
     """Serve a previously computed risk surface's GeoTIFF. `cache_key`
     comes from a prior POST /compute response — this route only ever
@@ -307,17 +264,11 @@ def get_risk_surface_file(cache_key: str = PathParam(..., pattern=r"^[a-f0-9]{64
     """
     path = config.PROCESSED_CACHE_DIR / "risk_surface" / f"{cache_key}.tif"
     if not path.exists():
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "error": "risk_surface_not_found",
-                "message": f"no risk surface cached for cache_key={cache_key!r}; compute it first via POST {ROUTER_PREFIX}/compute",
-            },
-        )
+        raise _risk_surface_not_found(cache_key)
     return FileResponse(path, media_type="image/tiff", filename=f"{cache_key}.tif")
 
 
-@router.get(HAZARD_CLASSES_PATH_PATTERN)
+@router.get("/hazard_classes/{cache_key}.tif")
 def get_hazard_classes_file(cache_key: str = PathParam(..., pattern=r"^[a-f0-9]{64}$")) -> FileResponse:
     """Serve the discrete 1-5 hazard-class raster (integer GIS classes,
     not the continuous [0,1] risk_surface) for a previously computed
@@ -335,22 +286,13 @@ def get_hazard_classes_file(cache_key: str = PathParam(..., pattern=r"^[a-f0-9]{
     if not hazard_path.exists():
         risk_surface_path = config.PROCESSED_CACHE_DIR / "risk_surface" / f"{cache_key}.tif"
         if not risk_surface_path.exists():
-            raise HTTPException(
-                status_code=404,
-                detail={
-                    "error": "risk_surface_not_found",
-                    "message": (
-                        f"no risk surface cached for cache_key={cache_key!r}; compute it first via "
-                        f"POST {ROUTER_PREFIX}/compute"
-                    ),
-                },
-            )
+            raise _risk_surface_not_found(cache_key)
         materialize_hazard_classes_from_risk_surface_tif(risk_surface_path, hazard_path)
 
     return FileResponse(hazard_path, media_type="image/tiff", filename=f"{cache_key}_hazard_classes.tif")
 
 
-@router.get(CRITERION_RASTER_PATH_PATTERN)
+@router.get("/criterion_raster/{cache_key}/{criterion_id}.tif")
 def get_criterion_raster_file(
     cache_key: str = PathParam(..., pattern=r"^[a-f0-9]{64}$"),
     criterion_id: str = PathParam(..., pattern=r"^[A-Za-z0-9_-]+$"),
@@ -387,7 +329,7 @@ def get_criterion_raster_file(
     return FileResponse(path, media_type="image/tiff", filename=f"{cache_key}_{criterion_id}.tif")
 
 
-@router.get(METEOR_FLOOD_TILE_PATH_PATTERN)
+@router.get("/meteor_flood_tile/{flood_type}/{return_period}/{z}/{x}/{y}.png")
 def get_meteor_flood_tile(
     flood_type: str = PathParam(..., pattern=r"^(fd|fu|p)$"),
     return_period: int = PathParam(...),
@@ -405,7 +347,7 @@ def get_meteor_flood_tile(
     the frontend already trusts.
 
     `flood_type`'s charset is pattern-constrained here too (defense in
-    depth, same reasoning as CRITERION_RASTER_PATH_PATTERN's own
+    depth, same reasoning as the criterion raster route's own
     `criterion_id` pattern); the real allow-list check (both
     flood_type and return_period, against METEOR's actual live catalog)
     happens inside fetch_meteor_flood_tile itself.
@@ -417,14 +359,7 @@ def get_meteor_flood_tile(
     failure. Responds 503 only for a genuine upstream failure (network
     error, timeout, or a 5xx from METEOR's own server).
     """
-    try:
-        tile_bytes = fetch_meteor_flood_tile(flood_type, return_period, z, x, y)
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except MeteorTileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"error": "meteor_tile_not_found", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
+    tile_bytes = fetch_meteor_flood_tile(flood_type, return_period, z, x, y)
 
     return Response(
         content=tile_bytes,
@@ -466,32 +401,21 @@ def report(payload: VulnerabilityReportRequest) -> VulnerabilityReportResponse:
     if payload.weighting.method == "ahp":
         ahp_cluster_comparison = payload.weighting.cluster_comparison.model_dump()
         ahp_within_cluster_comparisons = {
-            name: m.model_dump() for name, m in (payload.weighting.within_cluster_comparisons or {}).items()
+            name: m.model_dump() for name, m in payload.weighting.within_cluster_comparisons.items()
         }
 
-    try:
-        result = compute_vulnerability_report(
-            aoi,
-            criteria,
-            payload.final_weights,
-            payload.complete,
-            criterion_names=criterion_names,
-            weighting_method=payload.weighting.method,
-            ahp_cluster_comparison=ahp_cluster_comparison,
-            ahp_within_cluster_comparisons=ahp_within_cluster_comparisons,
-            hybas_id=payload.hybas_id,
-            support_status=payload.support_status,
-        )
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except (NodataValidationError, ReclassificationError) as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_data_error", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
-    except AHPConsistencyError as exc:
-        raise HTTPException(status_code=422, detail=exc.to_dict()) from exc
-    except AHPValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "ahp_validation_error", "message": str(exc)}) from exc
+    result = compute_vulnerability_report(
+        aoi,
+        criteria,
+        payload.final_weights,
+        payload.complete,
+        criterion_names=criterion_names,
+        weighting_method=payload.weighting.method,
+        ahp_cluster_comparison=ahp_cluster_comparison,
+        ahp_within_cluster_comparisons=ahp_within_cluster_comparisons,
+        hybas_id=payload.hybas_id,
+        support_status=payload.support_status,
+    )
 
     return VulnerabilityReportResponse.from_report(result)
 
@@ -525,12 +449,8 @@ def shelters(payload: ShelterIdentificationRequest) -> ShelterIdentificationResp
             accessibility_weight=payload.accessibility_weight,
             service_weight=payload.service_weight,
         )
-    except OverlayValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_validation_error", "message": str(exc)}) from exc
-    except (NodataValidationError, ReclassificationError) as exc:
-        raise HTTPException(status_code=422, detail={"error": "overlay_data_error", "message": str(exc)}) from exc
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "data_source_unavailable", "message": str(exc)}) from exc
+    except (OverlayValidationError, ReclassificationError):
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=422, detail={"error": "shelter_validation_error", "message": str(exc)}) from exc
 

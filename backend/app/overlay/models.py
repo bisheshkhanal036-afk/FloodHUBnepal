@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from shapely.geometry import mapping
 
 from app.ahp.models import PairwiseMatrixInput, PairwiseResultOut
@@ -16,6 +16,12 @@ from .report import VulnerabilityReport
 from .service import OverlayCriterionRequest, OverlayResult
 from .sources import SUPPORTED_SOURCES
 from .urls import hazard_classes_url, risk_surface_url
+
+
+class _FromAttributes(BaseModel):
+    """Response parts whose fields are read straight off the matching domain dataclass."""
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ReclassificationRuleInput(BaseModel):
@@ -111,7 +117,7 @@ class CriterionBreaksResponse(BaseModel):
     )
 
 
-class GridOut(BaseModel):
+class GridOut(_FromAttributes):
     crs: str
     resolution_m: float
     origin_x: float
@@ -120,7 +126,7 @@ class GridOut(BaseModel):
     height: int
 
 
-class SourceWarningOut(BaseModel):
+class SourceWarningOut(_FromAttributes):
     criterion_id: str = Field(..., description="Which criterion (by id) this warning applies to.")
     message: str = Field(..., description="Human-readable caveat about that criterion's result quality.")
 
@@ -152,24 +158,14 @@ class OverlayComputeResponse(BaseModel):
 
     @classmethod
     def from_overlay_result(cls, result: OverlayResult) -> "OverlayComputeResponse":
-        grid = result.risk_surface.grid
         return cls(
             cache_key=result.cache_key,
             data_url=risk_surface_url(result.cache_key),
             hazard_classes_data_url=hazard_classes_url(result.cache_key),
-            grid=GridOut(
-                crs=grid.crs,
-                resolution_m=grid.resolution_m,
-                origin_x=grid.origin_x,
-                origin_y=grid.origin_y,
-                width=grid.width,
-                height=grid.height,
-            ),
+            grid=result.risk_surface.grid,
             nodata_value=result.risk_surface.nodata,
             attribution=result.attribution,
-            source_warnings=[
-                SourceWarningOut(criterion_id=w.criterion_id, message=w.message) for w in result.source_warnings
-            ],
+            source_warnings=result.source_warnings,
         )
 
 
@@ -195,7 +191,7 @@ class ValidationEventOut(BaseModel):
     label: str
 
 
-class FrequencyRatioClassOut(BaseModel):
+class FrequencyRatioClassOut(_FromAttributes):
     hazard_class: int = Field(..., ge=1, le=5)
     hazard_label: str
     pixel_count: int
@@ -347,7 +343,7 @@ class VulnerabilityReportRequest(BaseModel):
     )
 
 
-class AOIReportOut(BaseModel):
+class AOIReportOut(_FromAttributes):
     bbox: list[float]
     polygon: dict | None = None
     area_km2: float
@@ -355,7 +351,7 @@ class AOIReportOut(BaseModel):
     support_status: str | None = None
 
 
-class CriterionReportOut(BaseModel):
+class CriterionReportOut(_FromAttributes):
     id: str
     name: str
     source: str
@@ -378,7 +374,7 @@ class CriterionReportOut(BaseModel):
     )
 
 
-class ZonalClassStatsOut(BaseModel):
+class ZonalClassStatsOut(_FromAttributes):
     hazard_class: int = Field(..., ge=1, le=5)
     hazard_label: str
     area_km2: float
@@ -386,7 +382,7 @@ class ZonalClassStatsOut(BaseModel):
     building_count: int
 
 
-class BuildingFeaturePropertiesOut(BaseModel):
+class BuildingFeaturePropertiesOut(_FromAttributes):
     hazard_class: int | None = Field(
         None, description="1-5, or null if this building's location has no data (outside the AOI/grid)."
     )
@@ -453,56 +449,21 @@ class VulnerabilityReportResponse(BaseModel):
     def from_report(cls, report: VulnerabilityReport) -> "VulnerabilityReportResponse":
         ahp = report.weighting.ahp
         return cls(
-            cache_key=report.cache_key,
-            generated_at=report.generated_at,
-            risk_surface_data_url=risk_surface_url(report.cache_key),
-            hazard_classes_data_url=hazard_classes_url(report.cache_key),
-            aoi=AOIReportOut(
-                bbox=list(report.aoi.bbox_4326),
-                polygon=report.aoi.polygon_geojson,
-                area_km2=report.aoi.area_km2,
-                hybas_id=report.aoi.hybas_id,
-                support_status=report.aoi.support_status,
-            ),
-            criteria=[
-                CriterionReportOut(
-                    id=c.id, name=c.name, source=c.source, cluster=c.cluster,
-                    reclassification_rules=c.reclassification_rules, data_url=c.data_url,
-                )
-                for c in report.criteria
-            ],
-            weighting=WeightingReportOut(
-                method=report.weighting.method,
-                final_weights=report.weighting.final_weights,
-                ahp_cluster_comparison=PairwiseResultOut.from_result(ahp.cluster_comparison) if ahp else None,
-                ahp_within_cluster_comparisons=(
-                    {name: PairwiseResultOut.from_result(r) for name, r in ahp.within_cluster_comparisons.items()}
-                    if ahp else None
+            **{
+                **vars(report),
+                "risk_surface_data_url": risk_surface_url(report.cache_key),
+                "hazard_classes_data_url": hazard_classes_url(report.cache_key),
+                "weighting": WeightingReportOut(
+                    method=report.weighting.method,
+                    final_weights=report.weighting.final_weights,
+                    ahp_cluster_comparison=ahp and ahp.cluster_comparison,
+                    ahp_within_cluster_comparisons=ahp and ahp.within_cluster_comparisons,
+                    consistency_warning=report.weighting.consistency_warning,
                 ),
-                consistency_warning=report.weighting.consistency_warning,
-            ),
-            zonal_stats=[
-                ZonalClassStatsOut(
-                    hazard_class=s.hazard_class, hazard_label=s.hazard_label,
-                    area_km2=s.area_km2, population=s.population, building_count=s.building_count,
-                )
-                for s in report.zonal_stats
-            ],
-            buildings=BuildingFeatureCollectionOut(
-                features=[
-                    BuildingFeatureOut(
-                        geometry=mapping(b.geometry),
-                        properties=BuildingFeaturePropertiesOut(hazard_class=b.hazard_class, hazard_label=b.hazard_label),
-                    )
-                    for b in report.buildings
-                ]
-            ),
-            total_buildings=report.total_buildings,
-            total_population=report.total_population,
-            total_area_km2=report.total_area_km2,
-            high_risk_building_count=report.high_risk_building_count,
-            high_risk_building_pct=report.high_risk_building_pct,
-            high_risk_population=report.high_risk_population,
-            high_risk_population_pct=report.high_risk_population_pct,
-            attribution=report.attribution,
+                "buildings": BuildingFeatureCollectionOut(
+                    features=[
+                        BuildingFeatureOut(geometry=mapping(b.geometry), properties=b) for b in report.buildings
+                    ]
+                ),
+            }
         )

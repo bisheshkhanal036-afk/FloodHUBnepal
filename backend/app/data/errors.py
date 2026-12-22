@@ -15,12 +15,6 @@ class DataSourceUnavailableError(RuntimeError):
     """
 
 
-class NodataValidationError(ValueError):
-    """A processed raster's nodata value is missing, inconsistent, or
-    otherwise unsafe to proceed with — see SPEC.md, "Nodata handling".
-    """
-
-
 class ReclassificationError(ValueError):
     """A criterion's reclassification_rules are malformed (gaps/overlaps),
     or a data value didn't match any rule at apply time.

@@ -314,17 +314,10 @@ class CitizenAssessResponse(BaseModel):
 
         reasons = [
             ReasonOut(
-                code=r.code,
+                **vars(r),
                 text=REASON_TEXT[r.code][lang].format(value=r.value),
-                value=r.value,
-                unit=r.unit,
-                severity=r.severity,
-                criterion_id=r.criterion_id,
-                criterion_label=CRITERION_LABEL.get(r.criterion_id, {}).get(lang, r.criterion_id),
-                percentile=r.percentile,
+                criterion_label=CRITERION_LABEL[r.criterion_id][lang],
                 percentile_text=_pct_text(r),
-                risk_class=r.risk_class,
-                weight=r.weight,
             )
             for r in a.reasons
         ]
@@ -337,10 +330,7 @@ class CitizenAssessResponse(BaseModel):
             summary=(CONTEXT_TEXT["history_some"] if n_hist else CONTEXT_TEXT["history_none"])[lang]
             .format(n=n_hist, radius_km=radius_km),
             caveat=CONTEXT_TEXT["history_caveat"][lang],
-            records=[
-                FloodRecordOut(date=r.date, distance_m=r.distance_m, hazard=r.hazard, place=r.place)
-                for r in a.flood_history[:8]
-            ],
+            records=[FloodRecordOut(**vars(r)) for r in a.flood_history[:8]],
         )
 
         river = None
@@ -359,8 +349,8 @@ class CitizenAssessResponse(BaseModel):
             criteria=[
                 {
                     "id": cid,
-                    "label": CRITERION_LABEL.get(cid, {}).get(lang, cid),
-                    "weight_pct": round(100 * weights.get(cid, 0.0)),
+                    "label": CRITERION_LABEL[cid][lang],
+                    "weight_pct": round(100 * weights[cid]),
                 }
                 for cid in CITIZEN_CRITERIA
             ],

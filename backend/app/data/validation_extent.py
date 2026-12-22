@@ -29,19 +29,19 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-from rasterio.features import rasterize
 
 from . import config
 from .aoi import AOI
 from .cache import cached_or_compute
 from .errors import DataSourceUnavailableError
-from .grid import AOIGrid, compute_aoi_grid
+from .grid import AOIGrid, compute_aoi_grid, rasterize_features
 
 logger = logging.getLogger(__name__)
 
@@ -57,22 +57,6 @@ logger = logging.getLogger(__name__)
 # real nepal_2024_terai polygon, 2084 parts: 9.75MB geometry-only at
 # full precision, 2.47MB simplified to this tolerance).
 EXTENT_DISPLAY_SIMPLIFY_TOLERANCE_DEG = 0.0001
-
-
-def _resolve_event_paths(meta: dict) -> list[Path]:
-    """`meta["path"]` is normally a single filename (relative to
-    config.LOCAL_VALIDATION_EXTENTS_DIR), but an event can also register
-    a LIST of filenames -- e.g. nepal_2026_emsr927, delivered by
-    Copernicus EMS as 3 separate per-AOI shapefiles but registered here
-    as ONE toggleable event, at explicit request, rather than 3 near-
-    identical event keys a user would have to pick between one at a
-    time. Both call sites below (get_observed_flood_mask,
-    get_validation_extent_geojson) go through this + _read_and_merge so
-    neither has to special-case "one file" vs "several".
-    """
-    raw = meta["path"]
-    names = raw if isinstance(raw, list) else [raw]
-    return [config.LOCAL_VALIDATION_EXTENTS_DIR / name for name in names]
 
 
 def _read_and_merge(paths: list[Path], target_crs: str) -> gpd.GeoDataFrame:
@@ -98,7 +82,15 @@ def _read_and_merge(paths: list[Path], target_crs: str) -> gpd.GeoDataFrame:
     return gpd.GeoDataFrame(pd.concat(frames, ignore_index=True), crs=target_crs)
 
 
-def _raise_if_missing(event: str, paths: list[Path]) -> None:
+def _event_files(event: str) -> tuple[dict, list[Path]]:
+    meta = config.VALIDATION_EVENTS.get(event)
+    if meta is None:
+        raise DataSourceUnavailableError(
+            f"validation_extent: unrecognized event {event!r}; registered events are "
+            f"{sorted(config.VALIDATION_EVENTS)!r}"
+        )
+    names = meta["path"] if isinstance(meta["path"], list) else [meta["path"]]
+    paths = [config.LOCAL_VALIDATION_EXTENTS_DIR / name for name in names]
     missing = [p for p in paths if not p.exists()]
     if missing:
         raise DataSourceUnavailableError(
@@ -107,6 +99,7 @@ def _raise_if_missing(event: str, paths: list[Path]) -> None:
             "against). There is no cloud fallback for this one-time downloaded product. See "
             "config.py's VALIDATION_EVENTS for where to obtain it."
         )
+    return meta, paths
 
 
 def list_validation_events() -> dict[str, str]:
@@ -117,24 +110,15 @@ def list_validation_events() -> dict[str, str]:
     return {key: meta["label"] for key, meta in config.VALIDATION_EVENTS.items()}
 
 
+@dataclass
 class ObservedFloodMaskResult:
-    def __init__(self, observed_flooded: np.ndarray, grid: AOIGrid, attribution: str, event: str, label: str):
-        # uint8, 1 = observed flooded, 0 = not -- never a third "unknown"
-        # value: unlike every criterion source in this package, there is
-        # no nodata concept here. A real satellite pass either detected
-        # water at a pixel or it didn't; a pixel outside the analysed
-        # swath is legitimately "not detected as flooded", not "unknown"
-        # (the same reasoning meteor_flood.py's own -9999 fix already
-        # applies: not every absence of a positive detection is missing
-        # data). Compute_success_rate_curve still restricts its own
-        # comparison to pixels the risk surface itself has real data
-        # for, so this doesn't overstate "no flooding" beyond what the
-        # risk surface can actually be checked against.
-        self.observed_flooded = observed_flooded
-        self.grid = grid
-        self.attribution = attribution
-        self.event = event
-        self.label = label
+    # uint8: 1 = observed flooded, 0 = not. No nodata value: a pixel outside
+    # the analysed swath is "not detected as flooded", not "unknown".
+    observed_flooded: np.ndarray
+    grid: AOIGrid
+    attribution: str
+    event: str
+    label: str
 
 
 def get_observed_flood_mask(aoi: AOI, event: str) -> ObservedFloodMaskResult:
@@ -150,39 +134,15 @@ def get_observed_flood_mask(aoi: AOI, event: str) -> ObservedFloodMaskResult:
     """
 
     def _compute() -> ObservedFloodMaskResult:
-        meta = config.VALIDATION_EVENTS.get(event)
-        if meta is None:
-            raise DataSourceUnavailableError(
-                f"validation_extent: unrecognized event {event!r}; registered events are "
-                f"{sorted(config.VALIDATION_EVENTS)!r}"
-            )
-
-        paths = _resolve_event_paths(meta)
-        _raise_if_missing(event, paths)
+        meta, paths = _event_files(event)
 
         logger.info("validation_extent: LOCAL HIT for event=%s aoi=%s -> %s", event, aoi.bbox_4326, paths)
         grid = compute_aoi_grid(aoi.bounds_utm)
         gdf = _read_and_merge(paths, grid.crs)
 
-        geoms = [geom for geom in gdf.geometry if geom is not None and not geom.is_empty]
-        if not geoms:
+        observed_flooded = rasterize_features(gdf, grid, all_touched=False)
+        if observed_flooded is None:
             observed_flooded = np.zeros((grid.height, grid.width), dtype=np.uint8)
-        else:
-            # all_touched=False -- this is area/polygon coverage (like
-            # density_raster.py's own building-footprint rasterization),
-            # not a thin line feature (distance_raster.py's
-            # all_touched=True case): a pixel only merely clipped by a
-            # flood polygon's edge shouldn't count as "observed flooded"
-            # any more than a pixel merely clipped by a building
-            # footprint counts as "covered" there.
-            observed_flooded = rasterize(
-                ((geom, 1) for geom in geoms),
-                out_shape=(grid.height, grid.width),
-                transform=grid.transform,
-                fill=0,
-                all_touched=False,
-                dtype=np.uint8,
-            )
 
         return ObservedFloodMaskResult(
             observed_flooded=observed_flooded, grid=grid, attribution=meta["attribution"], event=event, label=meta["label"]
@@ -229,15 +189,7 @@ def get_validation_extent_geojson(event: str) -> dict:
     Raises DataSourceUnavailableError, same as get_observed_flood_mask,
     for an unrecognized event or a missing local file.
     """
-    meta = config.VALIDATION_EVENTS.get(event)
-    if meta is None:
-        raise DataSourceUnavailableError(
-            f"validation_extent: unrecognized event {event!r}; registered events are "
-            f"{sorted(config.VALIDATION_EVENTS)!r}"
-        )
-
-    paths = _resolve_event_paths(meta)
-    _raise_if_missing(event, paths)
+    _, paths = _event_files(event)
 
     logger.info("validation_extent: building display GeoJSON for event=%s -> %s", event, paths)
     gdf = _read_and_merge(paths, "EPSG:4326")

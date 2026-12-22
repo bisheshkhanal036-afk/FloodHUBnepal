@@ -7,7 +7,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from shapely.geometry import mapping
 
-from app.data.basins import basin_area_km2, get_basin_pct_in_nepal, get_basin_support_status
+from app.data.aoi import geometry_area_km2
+from app.data.basins import get_basin_pct_in_nepal, get_basin_support_status
 
 
 class BasinFeatureProperties(BaseModel):
@@ -54,7 +55,7 @@ class BasinDetail(BaseModel):
             hybas_id=hybas_id,
             level=level,
             support_status=get_basin_support_status(hybas_id, level=level),
-            area_km2=basin_area_km2(row.geometry),
+            area_km2=geometry_area_km2(row.geometry),
             pct_in_nepal=get_basin_pct_in_nepal(hybas_id, level=level) * 100.0,
             geometry=mapping(row.geometry),
         )

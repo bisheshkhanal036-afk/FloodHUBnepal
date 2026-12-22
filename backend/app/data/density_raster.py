@@ -14,15 +14,17 @@ compute_distance_raster() is already shared by dist_to_river/dist_to_road.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import geopandas as gpd
 import numpy as np
-from rasterio.features import rasterize
 
 from . import config
 from .aoi import AOI
 from .attribution import OSM_ATTRIBUTION
 from .cache import cached_or_compute
-from .grid import AOIGrid, compute_aoi_grid
+from .grid import AOIGrid, compute_aoi_grid, rasterize_features
+from .moving_window import circular_kernel, circular_window_sum, radius_in_pixels
 from .osm import get_osm_features
 
 
@@ -58,23 +60,9 @@ def compute_density_raster(features: gpd.GeoDataFrame, grid: AOIGrid, window_rad
     legitimately all-zero density, not missing data (get_osm_features
     itself is what raises if the underlying source is unavailable).
     """
-    from .moving_window import circular_kernel, circular_window_sum, radius_in_pixels
-
-    if features.crs is not None and str(features.crs) != grid.crs:
-        features = features.to_crs(grid.crs)
-
-    geoms = [geom for geom in features.geometry if geom is not None and not geom.is_empty]
-    if not geoms:
+    coverage_mask = rasterize_features(features, grid, all_touched=False)
+    if coverage_mask is None:
         return np.zeros((grid.height, grid.width), dtype=np.float32)
-
-    coverage_mask = rasterize(
-        ((geom, 1) for geom in geoms),
-        out_shape=(grid.height, grid.width),
-        transform=grid.transform,
-        fill=0,
-        all_touched=False,
-        dtype=np.uint8,
-    )
 
     kernel = circular_kernel(radius_in_pixels(window_radius_m, grid.resolution_m))
 
@@ -83,12 +71,12 @@ def compute_density_raster(features: gpd.GeoDataFrame, grid: AOIGrid, window_rad
     return density.astype(np.float32)
 
 
+@dataclass
 class BuildingDensityResult:
-    def __init__(self, density: np.ndarray, grid: AOIGrid, nodata: None, attribution: str):
-        self.density = density
-        self.grid = grid
-        self.nodata = nodata
-        self.attribution = attribution
+    density: np.ndarray
+    grid: AOIGrid
+    nodata: None
+    attribution: str
 
 
 def get_building_density(aoi: AOI) -> BuildingDensityResult:

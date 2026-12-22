@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 from shapely.geometry import mapping
 
-from app.data.districts import district_area_km2
+from app.data.aoi import geometry_area_km2
 
 
 class DistrictFeatureProperties(BaseModel):
@@ -52,7 +52,7 @@ class DistrictDetail(BaseModel):
             pcode=str(row.adm2_pcode),
             name=str(row.adm2_name),
             province=str(row.adm1_name),
-            area_km2=district_area_km2(row.geometry),
+            area_km2=geometry_area_km2(row.geometry),
             geometry=mapping(row.geometry),
         )
 

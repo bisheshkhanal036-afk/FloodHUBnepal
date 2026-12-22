@@ -28,7 +28,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .errors import OverlayValidationError
 from .hazard_classes import HAZARD_CLASS_LABELS
 
 
@@ -79,20 +78,9 @@ def compute_frequency_ratio(
     (validate.py, meteor_comparison.py) already calls first in the same
     request.
     """
-    if hazard_classes.shape != observed_flooded.shape:
-        raise OverlayValidationError(
-            f"frequency_ratio: hazard_classes shape {hazard_classes.shape} != "
-            f"observed_flooded shape {observed_flooded.shape} -- they must be on the same grid"
-        )
-
     valid_mask = hazard_classes != hazard_nodata
     valid_classes = hazard_classes[valid_mask]
     valid_observed = observed_flooded[valid_mask].astype(bool)
-
-    if valid_classes.size == 0:
-        raise OverlayValidationError(
-            "frequency_ratio: no valid (non-nodata) hazard-class pixels in this AOI to validate against"
-        )
 
     by_class: list[ClassFrequencyRatio] = []
     for hazard_class in range(1, 6):

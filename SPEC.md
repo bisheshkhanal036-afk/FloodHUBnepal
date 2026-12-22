@@ -14,7 +14,7 @@ the shared data contracts and project-wide conventions that every phase
 /frontend   React + MapLibre GL client
 /schemas    JSON Schema data contracts, shared source of truth for both sides
 SPEC.md     this document
-docker-compose.yml   local dev stack: PostGIS + backend + frontend, localhost-only
+docker-compose.yml   local dev stack: backend + frontend, localhost-only
 ```
 
 The contents of `/schemas` are the single source of truth for the shapes
@@ -716,7 +716,6 @@ docker compose up
 |---|---|---|
 | `frontend` | http://localhost:5173 | Vite dev server, React + MapLibre GL |
 | `backend` | http://localhost:8000 | FastAPI, hot-reload via mounted volume |
-| `db` | localhost:5432 | PostGIS (`postgis/postgis:16-3.4`) |
 
 `backend/data/` (both `raw/` — DEM/WorldCover/OSM/basins local files — and
 the per-AOI processed `cache/`) is volume-mounted into the backend
@@ -730,9 +729,7 @@ than a directly-run backend process), fixed by adding the mount.
 
 Backend and frontend source directories are volume-mounted into their
 containers so edits on the host are picked up without rebuilding the image.
-See `.env.example` for the (dev-only, non-secret) default Postgres
-credentials — copy it to `.env` before first run if you want to override
-them.
+See `.env.example` for the optional settings; copy it to `.env` to use them.
 
 ## 5. Status
 

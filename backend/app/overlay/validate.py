@@ -28,9 +28,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import numpy as np
+
 from app.data.aoi import AOI
 from app.data.validation_extent import get_observed_flood_mask
 
+from .compute import RiskSurfaceResult
 from .frequency_ratio import FrequencyRatioResult, compute_frequency_ratio
 from .hazard_classes import HAZARD_CLASS_NODATA, risk_surface_to_hazard_classes
 from .service import OverlayCriterionRequest, compute_overlay
@@ -47,6 +50,15 @@ class ValidationResult:
     attribution: list[str]
 
 
+def score_against_mask(
+    surface: RiskSurfaceResult, flooded: np.ndarray, **hint: str
+) -> tuple[SuccessRateResult, FrequencyRatioResult]:
+    """Success-rate curve and per-class flooded fractions of a risk surface against a flooded/not-flooded mask."""
+    success_rate = compute_success_rate_curve(surface.risk_surface, surface.nodata, flooded, **hint)
+    hazard_classes = risk_surface_to_hazard_classes(surface.risk_surface, surface.nodata)
+    return success_rate, compute_frequency_ratio(hazard_classes, HAZARD_CLASS_NODATA, flooded)
+
+
 def validate_risk_surface(
     aoi: AOI,
     criteria: list[OverlayCriterionRequest],
@@ -55,7 +67,7 @@ def validate_risk_surface(
     event: str,
 ) -> ValidationResult:
     """Raises the same exceptions compute_overlay itself can (
-    OverlayValidationError, NodataValidationError, ReclassificationError,
+    OverlayValidationError, ReclassificationError,
     DataSourceUnavailableError) for anything that goes wrong producing
     the risk surface; DataSourceUnavailableError if `event` isn't
     registered or its local file is missing (get_observed_flood_mask);
@@ -70,20 +82,7 @@ def validate_risk_surface(
     overlay_result = compute_overlay(aoi, criteria, final_weights, complete)
     mask_result = get_observed_flood_mask(aoi, event)
 
-    success_rate = compute_success_rate_curve(
-        overlay_result.risk_surface.risk_surface,
-        overlay_result.risk_surface.nodata,
-        mask_result.observed_flooded,
-    )
-
-    # Same discrete 1-5 hazard-class raster the map's own legend and
-    # POST /report's high_risk_* figures already use. Derived fresh here
-    # rather than cached: it's a cheap elementwise transform of an array
-    # already in memory, not worth its own cache entry.
-    hazard_classes = risk_surface_to_hazard_classes(
-        overlay_result.risk_surface.risk_surface, overlay_result.risk_surface.nodata
-    )
-    frequency_ratio = compute_frequency_ratio(hazard_classes, HAZARD_CLASS_NODATA, mask_result.observed_flooded)
+    success_rate, frequency_ratio = score_against_mask(overlay_result.risk_surface, mask_result.observed_flooded)
 
     attribution = sorted(set(overlay_result.attribution) | {mask_result.attribution})
 

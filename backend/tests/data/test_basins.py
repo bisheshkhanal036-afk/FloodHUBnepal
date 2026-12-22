@@ -1,5 +1,5 @@
 """Tests for app/data/basins.py — basin lookup, support-status
-classification, and basin_to_aoi(). Uses tiny synthetic fixtures
+classification, and basin-shaped AOIs. Uses tiny synthetic fixtures
 (tests/data/fixtures/basins/test_basins.shp for level 8,
 test_basins_lev09.shp for level 9 — same shapes, HYBAS_IDs prefixed
 "409…" instead of "408…", mirroring the real dataset's own encoding),
@@ -11,11 +11,9 @@ from __future__ import annotations
 import pytest
 
 from app.data import config
-from app.data.aoi import AOI
+from app.data.aoi import AOI, geometry_area_km2
 from app.data.basins import (
     SUPPORTED_BASIN_LEVELS,
-    basin_area_km2,
-    basin_to_aoi,
     classify_support_status,
     get_basin,
     get_basin_pct_in_nepal,
@@ -37,6 +35,11 @@ FIXTURE_LEV09_PATH = FIXTURES_DIR / "basins" / "test_basins_lev09.shp"
 # from raw degrees — the true UTM-reprojected percentages differ from a
 # naive degree-based guess because of latitude distortion, exactly the
 # reason SPEC.md requires area math in EPSG:32645, not EPSG:4326).
+def basin_to_aoi(hybas_id, level=8) -> AOI:
+    polygon = get_basin(hybas_id, level=level).geometry
+    return AOI(bbox_4326=polygon.bounds, polygon=polygon)
+
+
 BASIN_FULLY_IN_NEPAL = 4080000010  # box(85.0, 27.0, 86.0, 28.0) -- entirely inside NEPAL_BBOX_4326
 BASIN_PARTIAL = 4080000020  # box(85.0, 30.0, 86.0, 30.7) -- straddles the 30.5N northern edge, ~80% in
 BASIN_DEGRADED = 4080000030  # box(85.0, 30.3, 86.0, 31.3) -- mostly north of the 30.5N edge, ~26% in
@@ -101,9 +104,9 @@ def test_classify_support_status_for_a_mostly_outside_basin():
     assert pct_area_in_nepal(row.geometry) < 0.50
 
 
-def test_basin_area_km2_is_positive_and_true_area_not_bbox_area():
+def test_geometry_area_km2_is_positive_and_true_area_not_bbox_area():
     row = get_basin(BASIN_FULLY_IN_NEPAL)
-    assert basin_area_km2(row.geometry) > 0
+    assert geometry_area_km2(row.geometry) > 0
 
 
 def test_basin_to_aoi_produces_a_valid_aoi_with_bbox_and_polygon():

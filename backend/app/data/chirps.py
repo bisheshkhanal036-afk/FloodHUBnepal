@@ -49,8 +49,8 @@ participates in any overlay math, never silently inferred.
 
 from __future__ import annotations
 
-import logging
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import rasterio
@@ -61,15 +61,12 @@ from .aoi import AOI
 from .attribution import CHIRPS_ATTRIBUTION
 from .cache import cached_or_compute
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .local_source import find_local_raster_covering_aoi
-from .nodata import require_defined_nodata
-
-logger = logging.getLogger(__name__)
+from .local_source import read_local_or_cloud, read_window
 
 CHIRPS_OUTPUT_NODATA = -9999.0
 
 
-def _whole_pixel_window(aoi: AOI, transform) -> Window:
+def _whole_pixel_window(aoi: AOI, ds) -> Window:
     """`from_bounds(*aoi.bbox_4326, transform=...)`, expanded outward to
     whole source pixels and floored at 1x1.
 
@@ -85,7 +82,7 @@ def _whole_pixel_window(aoi: AOI, transform) -> Window:
     never surfaces there; CHIRPS's much coarser native resolution is
     what makes it a real, not theoretical, case here.
     """
-    window = from_bounds(*aoi.bbox_4326, transform=transform)
+    window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
     col_off = math.floor(window.col_off)
     row_off = math.floor(window.row_off)
     width = max(1, math.ceil(window.col_off + window.width) - col_off)
@@ -93,62 +90,31 @@ def _whole_pixel_window(aoi: AOI, transform) -> Window:
     return Window(col_off, row_off, width, height)
 
 
+@dataclass
 class ChirpsPrecipitationResult:
-    def __init__(self, precipitation_mm: np.ndarray, grid: AOIGrid, nodata: float, source_used: str):
-        self.precipitation_mm = precipitation_mm
-        self.grid = grid
-        self.nodata = nodata
-        self.source_used = source_used
-        self.attribution = CHIRPS_ATTRIBUTION
+    precipitation_mm: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    source_used: str
+    attribution: str = CHIRPS_ATTRIBUTION
 
 
 def _fetch_chirps_from_cloud(aoi: AOI):
-    """Live windowed read from UCSB's own public hosting of the CHIRPS-2.0
-    annual-normals GeoTIFF. Isolated as its own function so tests can mock
-    exactly this call for the cloud-fallback path without touching the
-    network -- same pattern as dem.py/worldcover.py/soil.py's own fetch
-    functions.
-    """
-    logger.info("chirps: cloud fallback, fetching window from %s", config.CHIRPS_ANNUAL_NORMALS_URL)
     with rasterio.Env(**config.GDAL_HTTP_RETRY_ENV):
-        with rasterio.open(config.CHIRPS_ANNUAL_NORMALS_URL) as ds:
-            window = _whole_pixel_window(aoi, ds.transform)
-            data = ds.read(1, window=window)
-            window_transform = ds.window_transform(window)
-            crs = ds.crs
-    return data, window_transform, crs
-
-
-def _read_local_window(path, aoi: AOI):
-    with rasterio.open(path) as ds:
-        window = _whole_pixel_window(aoi, ds.transform)
-        data = ds.read(1, window=window)
-        window_transform = ds.window_transform(window)
-        crs = ds.crs
-    return data, window_transform, crs
+        return read_window(config.CHIRPS_ANNUAL_NORMALS_URL, aoi, _whole_pixel_window)
 
 
 def get_chirps_precipitation(aoi: AOI) -> ChirpsPrecipitationResult:
     def _compute() -> ChirpsPrecipitationResult:
-        match = find_local_raster_covering_aoi(config.LOCAL_CHIRPS_DIR, aoi)
-        if match:
-            logger.info("chirps: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, match.path)
-            array, transform, crs = _read_local_window(match.path, aoi)
-            source_used = f"local:{match.path.name}"
-        else:
-            logger.info("chirps: no local coverage for aoi=%s, falling back to cloud (CHIRPS)", aoi.bbox_4326)
-            array, transform, crs = _fetch_chirps_from_cloud(aoi)
-            source_used = "chirps:global_annual/1981-2024.44yrs"
-
+        array, transform, crs, _, source_used = read_local_or_cloud(
+            "chirps", config.LOCAL_CHIRPS_DIR, aoi, _fetch_chirps_from_cloud,
+            "chirps:global_annual/1981-2024.44yrs", _whole_pixel_window,
+        )
         grid = compute_aoi_grid(aoi.bounds_utm)
         precipitation = reproject_to_grid(
             array.astype(np.float32), transform, crs, grid,
             kind="continuous", src_nodata=config.CHIRPS_NODATA, dst_nodata=CHIRPS_OUTPUT_NODATA, dtype=np.float32,
         )
-        nodata = require_defined_nodata(CHIRPS_OUTPUT_NODATA, "precipitation_chirps")
-
-        return ChirpsPrecipitationResult(
-            precipitation_mm=precipitation, grid=grid, nodata=nodata, source_used=source_used
-        )
+        return ChirpsPrecipitationResult(precipitation, grid, CHIRPS_OUTPUT_NODATA, source_used)
 
     return cached_or_compute("precipitation_chirps", aoi, _compute)

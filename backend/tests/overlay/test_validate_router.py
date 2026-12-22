@@ -225,6 +225,7 @@ def _router_module():
 def test_validation_extent_geojson_endpoint_returns_the_geojson(monkeypatch):
     fake_geojson = {"type": "FeatureCollection", "features": [{"type": "Feature", "geometry": {"type": "Polygon", "coordinates": []}, "properties": {}}]}
     monkeypatch.setattr(_router_module(), "get_validation_extent_geojson", lambda event: fake_geojson)
+    monkeypatch.setattr("app.data.config.VALIDATION_EVENTS", {"nepal_2024_terai": None})
 
     response = client.get("/api/overlay/validation-events/nepal_2024_terai/extent.geojson")
 

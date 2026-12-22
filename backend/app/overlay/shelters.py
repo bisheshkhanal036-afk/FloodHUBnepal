@@ -59,10 +59,9 @@ convention.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import partial
 
-import numpy as np
-from rasterio.transform import rowcol
 
 from app.data import config
 from app.data.aoi import AOI
@@ -70,7 +69,7 @@ from app.data.distance_raster import compute_distance_raster
 from app.data.osm import get_osm_features
 from app.data.population import get_population
 
-from .building_classification import classify_buildings
+from .building_classification import classify_buildings, sample_at_point
 from .hazard_classes import HAZARD_CLASS_LABELS, HIGH_RISK_CLASSES, risk_surface_to_hazard_classes
 from .service import OverlayCriterionRequest, compute_overlay
 
@@ -90,23 +89,12 @@ class ShelterCandidate:
 @dataclass(frozen=True)
 class ShelterIdentificationResult:
     cache_key: str
-    candidates: list[ShelterCandidate]
     total_buildings_in_aoi: int
-    excluded_too_small: int
-    excluded_high_hazard: int
-    excluded_no_data: int
     attribution: list[str]
-
-
-def _sample_at_point(array: np.ndarray, transform, nodata: float | None, x: float, y: float) -> float | None:
-    height, width = array.shape
-    row, col = rowcol(transform, x, y)
-    if not (0 <= row < height and 0 <= col < width):
-        return None
-    value = float(array[row, col])
-    if nodata is not None and value == nodata:
-        return None
-    return value
+    candidates: list[ShelterCandidate] = field(default_factory=list)
+    excluded_too_small: int = 0
+    excluded_high_hazard: int = 0
+    excluded_no_data: int = 0
 
 
 def _min_max_normalize(values: list[float | None], *, higher_is_better: bool) -> list[float]:
@@ -166,18 +154,14 @@ def identify_shelter_sites(
     )
 
     buildings_gdf = get_osm_features(aoi).buildings
-    total_buildings_in_aoi = len(buildings_gdf)
-
-    if total_buildings_in_aoi == 0:
-        return ShelterIdentificationResult(
-            cache_key=overlay_result.cache_key,
-            candidates=[],
-            total_buildings_in_aoi=0,
-            excluded_too_small=0,
-            excluded_high_hazard=0,
-            excluded_no_data=0,
-            attribution=overlay_result.attribution,
-        )
+    result = partial(
+        ShelterIdentificationResult,
+        cache_key=overlay_result.cache_key,
+        total_buildings_in_aoi=len(buildings_gdf),
+        attribution=overlay_result.attribution,
+    )
+    if len(buildings_gdf) == 0:
+        return result()
 
     # Footprint area is computed on the UTM-projected geometry, never
     # raw EPSG:4326 degrees -- SPEC.md §2.1's CRS convention applies to
@@ -192,15 +176,7 @@ def identify_shelter_sites(
     candidate_utm = buildings_utm.loc[large_enough].reset_index(drop=True)
 
     if len(candidate_gdf) == 0:
-        return ShelterIdentificationResult(
-            cache_key=overlay_result.cache_key,
-            candidates=[],
-            total_buildings_in_aoi=total_buildings_in_aoi,
-            excluded_too_small=excluded_too_small,
-            excluded_high_hazard=0,
-            excluded_no_data=0,
-            attribution=overlay_result.attribution,
-        )
+        return result(excluded_too_small=excluded_too_small)
 
     # Majority-overlap hazard-class sampling -- the exact same rule/
     # implementation building_classification.py's report-facing
@@ -228,13 +204,13 @@ def identify_shelter_sites(
             continue
 
         centroid = candidate_utm.geometry.iloc[i].centroid
-        distance_m = _sample_at_point(road_distance, grid.transform, None, centroid.x, centroid.y)
+        distance_m = sample_at_point(road_distance, grid.transform, None, centroid.x, centroid.y)
         # DISTANCE_RASTER_NODATA (-1.0, see distance_raster.py) means
         # "this AOI has zero road features at all" -- treated as unknown
         # accessibility (None), not as "distance 0" or excluded outright.
         if distance_m is not None and distance_m < 0:
             distance_m = None
-        density = _sample_at_point(
+        density = sample_at_point(
             population_result.density, grid.transform, population_result.nodata, centroid.x, centroid.y
         )
 
@@ -242,16 +218,14 @@ def identify_shelter_sites(
         distances.append(distance_m)
         densities.append(density)
 
+    result = partial(
+        result,
+        excluded_too_small=excluded_too_small,
+        excluded_high_hazard=excluded_high_hazard,
+        excluded_no_data=excluded_no_data,
+    )
     if not kept_indices:
-        return ShelterIdentificationResult(
-            cache_key=overlay_result.cache_key,
-            candidates=[],
-            total_buildings_in_aoi=total_buildings_in_aoi,
-            excluded_too_small=excluded_too_small,
-            excluded_high_hazard=excluded_high_hazard,
-            excluded_no_data=excluded_no_data,
-            attribution=overlay_result.attribution,
-        )
+        return result()
 
     safety_scores = [1.0 - (classified[i].hazard_class - 1) / 4.0 for i in kept_indices]  # class 1 -> 1.0, class 3 -> ~0.5
     accessibility_scores = _min_max_normalize(distances, higher_is_better=False)
@@ -288,15 +262,4 @@ def identify_shelter_sites(
             )
         )
 
-    return ShelterIdentificationResult(
-        cache_key=overlay_result.cache_key,
-        candidates=candidates,
-        total_buildings_in_aoi=total_buildings_in_aoi,
-        excluded_too_small=excluded_too_small,
-        excluded_high_hazard=excluded_high_hazard,
-        excluded_no_data=excluded_no_data,
-        attribution=overlay_result.attribution,
-    )
-
-
-__all__ = ["ShelterCandidate", "ShelterIdentificationResult", "identify_shelter_sites"]
+    return result(candidates=candidates)

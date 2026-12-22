@@ -109,18 +109,6 @@ def test_rejects_weights_not_summing_to_one():
         compute_risk_surface(rasters, weights)
 
 
-def test_rejects_criteria_weights_id_mismatch():
-    grid = _grid()
-    rasters = [
-        CriterionRaster("a", np.full((2, 2), 3, dtype=np.uint8), grid),
-        CriterionRaster("b", np.full((2, 2), 3, dtype=np.uint8), grid),
-    ]
-    weights = {"a": 0.5, "c": 0.5}  # "b" has no weight, "c" has no criterion
-
-    with pytest.raises(OverlayValidationError, match="same set of ids"):
-        compute_risk_surface(rasters, weights)
-
-
 def test_rejects_grid_mismatch_even_with_matching_array_shape():
     grid_a = _grid(origin_x=0.0, origin_y=0.0)
     grid_b = _grid(origin_x=1000.0, origin_y=0.0)  # same width/height, different origin

@@ -42,10 +42,10 @@ from app.data import config
 from app.data.aoi import AOI
 from app.data.meteor_flood import get_meteor_flood_hazard
 
-from .frequency_ratio import FrequencyRatioResult, compute_frequency_ratio
-from .hazard_classes import HAZARD_CLASS_NODATA, risk_surface_to_hazard_classes
+from .frequency_ratio import FrequencyRatioResult
 from .service import OverlayCriterionRequest, compute_overlay
-from .success_rate import SuccessRateResult, compute_success_rate_curve
+from .success_rate import SuccessRateResult
+from .validate import score_against_mask
 
 _ZERO_METEOR_FLOODED_HINT = (
     "this AOI falls entirely outside METEOR's own modeled floodplain domain for the "
@@ -98,17 +98,9 @@ def compare_risk_surface_to_meteor(
 
     meteor_flooded = (meteor_result.depth_m > 0.0) & (meteor_result.depth_m != meteor_result.nodata)
 
-    success_rate = compute_success_rate_curve(
-        overlay_result.risk_surface.risk_surface,
-        overlay_result.risk_surface.nodata,
-        meteor_flooded,
-        zero_positive_hint=_ZERO_METEOR_FLOODED_HINT,
+    success_rate, frequency_ratio = score_against_mask(
+        overlay_result.risk_surface, meteor_flooded, zero_positive_hint=_ZERO_METEOR_FLOODED_HINT
     )
-
-    hazard_classes = risk_surface_to_hazard_classes(
-        overlay_result.risk_surface.risk_surface, overlay_result.risk_surface.nodata
-    )
-    frequency_ratio = compute_frequency_ratio(hazard_classes, HAZARD_CLASS_NODATA, meteor_flooded)
 
     attribution = sorted(set(overlay_result.attribution) | {meteor_result.attribution})
 

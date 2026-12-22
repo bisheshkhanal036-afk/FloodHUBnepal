@@ -8,6 +8,7 @@ source has none -- see meteor_flood.py's own module docstring for why.
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -278,7 +279,7 @@ def test_whole_pixel_window_expands_a_sub_pixel_aoi_to_at_least_one_pixel():
     transform = Affine(0.000833333, 0, 85.0, 0, -0.000833333, 28.0)
     aoi = AOI(bbox_4326=(85.3000, 27.7000, 85.3003, 27.7003))
 
-    window = _whole_pixel_window(aoi, transform)
+    window = _whole_pixel_window(aoi, SimpleNamespace(transform=transform))
 
     assert window.width >= 1
     assert window.height >= 1
@@ -303,7 +304,7 @@ def test_whole_pixel_window_adds_the_configured_margin_beyond_the_aoi():
     aoi = AOI(bbox_4326=(85.30, 27.70, 85.32, 27.72))  # several whole pixels wide, not sub-pixel
 
     raw = from_bounds(*aoi.bbox_4326, transform=transform)
-    window = _whole_pixel_window(aoi, transform)
+    window = _whole_pixel_window(aoi, SimpleNamespace(transform=transform))
 
     # col_off/row_off move outward (lower) by the margin; width/height
     # grow by twice the margin (one side each way).

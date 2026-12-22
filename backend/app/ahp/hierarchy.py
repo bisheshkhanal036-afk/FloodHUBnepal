@@ -32,15 +32,7 @@ def _failure_detail(matrix_key: str, result: PairwiseResult) -> dict:
         "items": result.items,
         "consistency_ratio": result.consistency_ratio,
         "threshold": 0.10,
-        "worst_pairs": [
-            {
-                "item_i": p.item_i,
-                "item_j": p.item_j,
-                "judgment": p.judgment,
-                "epsilon": p.epsilon,
-            }
-            for p in result.worst_pairs
-        ],
+        "worst_pairs": [vars(p) for p in result.worst_pairs],
     }
 
 

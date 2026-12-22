@@ -67,21 +67,17 @@ it's kept anyway per the brief's explicit instruction).
 
 from __future__ import annotations
 
-import logging
+from dataclasses import dataclass
 
 import numpy as np
 import rasterio
-from rasterio.windows import from_bounds
 
 from . import config
 from .aoi import AOI
 from .attribution import POPULATION_ATTRIBUTION
 from .cache import cached_or_compute
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .local_source import find_local_raster_covering_aoi
-from .nodata import require_defined_nodata
-
-logger = logging.getLogger(__name__)
+from .local_source import read_local_or_cloud, read_window
 
 POPULATION_OUTPUT_NODATA = -9999.0
 
@@ -142,80 +138,34 @@ def _count_to_density(array: np.ndarray, transform, crs, nodata: float) -> np.nd
     return (count / area_km2).astype(np.float64)
 
 
+@dataclass
 class PopulationResult:
-    def __init__(self, density: np.ndarray, grid: AOIGrid, nodata: float, source_used: str):
-        # `density`, not `population`/`count` -- deliberately named for
-        # what this field actually holds after _count_to_density +
-        # reprojection (people/km²), not HRSL's raw per-source-pixel
-        # count. See this module's own docstring.
-        self.density = density
-        self.grid = grid
-        self.nodata = nodata
-        self.source_used = source_used
-        self.attribution = POPULATION_ATTRIBUTION
+    density: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    source_used: str
+    attribution: str = POPULATION_ATTRIBUTION
 
 
 def _fetch_population_from_s3(aoi: AOI):
-    """Live windowed read from the single hrsl_general-latest.vrt mosaic.
-    Isolated as its own function so tests can mock exactly this call for
-    the cloud-fallback path without touching the network — same pattern
-    as dem.py's _fetch_dem_from_s3/worldcover.py's _fetch_worldcover_from_s3.
-    """
-    logger.info("population: cloud fallback, fetching window from %s", S3_POPULATION_VRT_URL)
-    env = {**config.GDAL_HTTP_RETRY_ENV, **config.POPULATION_S3_REGION_ENV}
-    with rasterio.Env(**env):
-        with rasterio.open(S3_POPULATION_VRT_URL) as ds:
-            window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
-            data = ds.read(1, window=window)
-            window_transform = ds.window_transform(window)
-            crs = ds.crs
-            src_nodata = ds.nodata
-    return data, window_transform, crs, src_nodata
-
-
-def _read_local_window(path, aoi: AOI):
-    with rasterio.open(path) as ds:
-        window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
-        data = ds.read(1, window=window)
-        window_transform = ds.window_transform(window)
-        crs = ds.crs
-        src_nodata = ds.nodata
-    return data, window_transform, crs, src_nodata
+    with rasterio.Env(**config.GDAL_HTTP_RETRY_ENV, **config.POPULATION_S3_REGION_ENV):
+        return read_window(S3_POPULATION_VRT_URL, aoi)
 
 
 def get_population(aoi: AOI) -> PopulationResult:
     def _compute() -> PopulationResult:
-        match = find_local_raster_covering_aoi(config.LOCAL_POPULATION_DIR, aoi)
-        if match:
-            logger.info("population: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, match.path)
-            array, transform, crs, src_nodata = _read_local_window(match.path, aoi)
-            source_used = f"local:{match.path.name}"
-        else:
-            logger.info("population: no local coverage for aoi=%s, falling back to cloud (S3)", aoi.bbox_4326)
-            array, transform, crs, src_nodata = _fetch_population_from_s3(aoi)
-            source_used = "s3://dataforgood-fb-data/hrsl-cogs/hrsl_general"
-
-        # Count -> density BEFORE reprojection, not after -- see this
-        # module's own docstring and SPEC.md §2.2 for why bilinear-
-        # resampling the raw count directly would be wrong.
+        array, transform, crs, src_nodata, source_used = read_local_or_cloud(
+            "population", config.LOCAL_POPULATION_DIR, aoi, _fetch_population_from_s3,
+            "s3://dataforgood-fb-data/hrsl-cogs/hrsl_general",
+        )
+        # Convert to density before resampling: averaging raw per-pixel
+        # counts across a resolution change would not conserve people.
         density_native = _count_to_density(array, transform, crs, src_nodata)
-
         grid = compute_aoi_grid(aoi.bounds_utm)
-        # src_nodata=None, not src_nodata (still NaN): density_native no
-        # longer carries any nodata sentinel at all -- _count_to_density
-        # already converted every source-nodata pixel to a real count=0
-        # (see this module's own docstring for why that's the correct
-        # reading of HRSL's nodata, not a missing value), so there is
-        # nothing left for reproject_to_grid to treat as nodata here.
-        # dst_nodata is kept (not removed) for the one case that's still
-        # genuinely nodata: an output grid cell falling outside the
-        # actual read window's real footprint entirely.
-        density_resampled = reproject_to_grid(
+        density = reproject_to_grid(
             density_native, transform, crs, grid,
             kind="continuous", src_nodata=None, dst_nodata=POPULATION_OUTPUT_NODATA, dtype=np.float32,
         )
-        nodata = require_defined_nodata(POPULATION_OUTPUT_NODATA, "population")
-
-        return PopulationResult(density=density_resampled, grid=grid, nodata=nodata, source_used=source_used)
+        return PopulationResult(density, grid, POPULATION_OUTPUT_NODATA, source_used)
 
     return cached_or_compute("population", aoi, _compute)

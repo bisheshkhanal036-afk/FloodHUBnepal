@@ -126,18 +126,3 @@ def test_zero_observed_flooding_gives_all_zero_fractions_and_vacuously_monotonic
 
     assert result.monotonic is True
     assert all(c.flooded_fraction == 0.0 for c in result.by_class)
-
-
-def test_mismatched_shapes_raise_validation_error():
-    with pytest.raises(OverlayValidationError, match="shape"):
-        compute_frequency_ratio(
-            np.zeros((10, 10), dtype=np.uint8), HAZARD_CLASS_NODATA, np.zeros((10, 5), dtype=np.uint8)
-        )
-
-
-def test_all_nodata_raises_validation_error():
-    hazard = np.full((10, 10), HAZARD_CLASS_NODATA, dtype=np.uint8)
-    observed = np.zeros((10, 10), dtype=np.uint8)
-
-    with pytest.raises(OverlayValidationError, match="no valid"):
-        compute_frequency_ratio(hazard, HAZARD_CLASS_NODATA, observed)

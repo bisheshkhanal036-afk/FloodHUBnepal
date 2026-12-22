@@ -6,10 +6,8 @@ the API response's `data_url`.
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from pathlib import Path
 
 from app.data import config
 from app.data.aoi import AOI
@@ -17,10 +15,8 @@ from app.data.cache import cached_or_compute
 
 from .compute import CriterionRaster, RiskSurfaceResult, compute_cache_key, compute_risk_surface, mask_risk_surface_to_polygon
 from .errors import OverlayValidationError
-from .geotiff import write_risk_surface_geotiff
+from .geotiff import write_geotiff
 from .sources import resolve_criterion_raster
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -61,13 +57,6 @@ class OverlayResult:
     # never reads this field -- see report.py's own docstring for why
     # per-criterion snapshots are gated behind POST /report specifically.
     criterion_rasters: list[CriterionRaster]
-
-
-def _risk_surface_tif_path(cache_key: str) -> Path:
-    # Read config.PROCESSED_CACHE_DIR dynamically at call time (not
-    # imported by value) so tests can monkeypatch it, same as every
-    # Phase 2 source module does for its own config lookups.
-    return config.PROCESSED_CACHE_DIR / "risk_surface" / f"{cache_key}.tif"
 
 
 def compute_overlay(
@@ -173,10 +162,11 @@ def compute_overlay(
         "risk_surface", aoi, _compute, version=cache_key
     )
 
-    tif_path = _risk_surface_tif_path(cache_key)
+    # Read at call time, not imported by value, so tests can redirect the cache folder.
+    tif_path = config.PROCESSED_CACHE_DIR / "risk_surface" / f"{cache_key}.tif"
     if not tif_path.exists():
         _notify("Writing the GeoTIFF…")
-        write_risk_surface_geotiff(tif_path, risk_surface_result.risk_surface, risk_surface_result.grid, risk_surface_result.nodata)
+        write_geotiff(tif_path, risk_surface_result.risk_surface, risk_surface_result.grid, risk_surface_result.nodata)
 
     _notify("Done.")
     return OverlayResult(

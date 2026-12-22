@@ -74,6 +74,7 @@ from __future__ import annotations
 import datetime
 import logging
 import os
+from dataclasses import dataclass
 
 import numpy as np
 import rasterio
@@ -85,7 +86,6 @@ from .attribution import CHIRPS_PRELIM_ATTRIBUTION
 from .cache import cached_or_compute
 from .errors import DataSourceUnavailableError
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .nodata import require_defined_nodata
 
 logger = logging.getLogger(__name__)
 
@@ -157,8 +157,7 @@ def _read_day_on_grid(date: datetime.date, grid: AOIGrid) -> np.ndarray:
     # not the whole 7200x2400 global grid.
     with rasterio.Env(GDAL_HTTP_TIMEOUT=GDAL_HTTP_TIMEOUT_S):
         with rasterio.open(url) as ds:
-            minx, miny, maxx, maxy = grid_bounds_4326 = _grid_bounds_4326(grid)
-            window = from_bounds(minx, miny, maxx, maxy, transform=ds.transform)
+            window = from_bounds(*_grid_bounds_4326(grid), transform=ds.transform)
             # Pad by one source pixel on each side so bilinear resampling
             # at the AOI edges has real neighbours to interpolate from,
             # rather than starving at the window boundary.
@@ -198,26 +197,16 @@ def _grid_bounds_4326(grid: AOIGrid) -> tuple[float, float, float, float]:
     return transform_bounds(grid.crs, "EPSG:4326", minx, miny, maxx, maxy)
 
 
+@dataclass
 class RecentRainfallResult:
-    def __init__(
-        self,
-        rainfall_mm: np.ndarray,
-        grid: AOIGrid,
-        nodata: float,
-        attribution: str,
-        warning: str | None,
-        data_date: datetime.date,
-        window_days: int,
-        days_stale: int,
-    ):
-        self.rainfall_mm = rainfall_mm
-        self.grid = grid
-        self.nodata = nodata
-        self.attribution = attribution
-        self.warning = warning
-        self.data_date = data_date
-        self.window_days = window_days
-        self.days_stale = days_stale
+    rainfall_mm: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    attribution: str
+    warning: str | None
+    data_date: datetime.date
+    window_days: int
+    days_stale: int
 
 
 def get_recent_rainfall(aoi: AOI, window_days: int | None = None) -> RecentRainfallResult:
@@ -263,7 +252,6 @@ def get_recent_rainfall(aoi: AOI, window_days: int | None = None) -> RecentRainf
             )
 
         rainfall_mm = np.where(valid_mask, total, RECENT_RAINFALL_OUTPUT_NODATA).astype(np.float32)
-        require_defined_nodata(RECENT_RAINFALL_OUTPUT_NODATA, "recent_rainfall")
 
         warning = (
             f"Recent-rainfall data is {days_stale} day(s) old (latest available: "

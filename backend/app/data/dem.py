@@ -17,23 +17,16 @@ that straddles a tile boundary is mosaicked from multiple tiles.
 
 from __future__ import annotations
 
-import logging
-import math
+from dataclasses import dataclass
 
 import numpy as np
-import rasterio
-from rasterio.merge import merge as rio_merge
-from rasterio.windows import from_bounds
 
 from . import config
 from .aoi import AOI
 from .attribution import DEM_ATTRIBUTION
 from .cache import cached_or_compute
 from .grid import AOIGrid, compute_aoi_grid, reproject_to_grid
-from .local_source import find_local_raster_covering_aoi
-from .nodata import require_defined_nodata
-
-logger = logging.getLogger(__name__)
+from .local_source import read_local_or_cloud, read_tile_mosaic
 
 DEM_OUTPUT_NODATA = -9999.0
 SLOPE_OUTPUT_NODATA = -9999.0
@@ -45,60 +38,18 @@ S3_DEM_URL_TEMPLATE = (
 )
 
 
+@dataclass
 class DEMResult:
-    def __init__(self, elevation_m, slope_degrees, grid: AOIGrid, nodata: float, source_used: str):
-        self.elevation_m = elevation_m
-        self.slope_degrees = slope_degrees
-        self.grid = grid
-        self.nodata = nodata
-        self.source_used = source_used
-        self.attribution = DEM_ATTRIBUTION
-
-
-def _dem_tile_ids_for_bbox(bbox_4326: tuple[float, float, float, float]) -> list[tuple[int, int, str, str]]:
-    minx, miny, maxx, maxy = bbox_4326
-    lat_lo, lat_hi = math.floor(miny), math.floor(maxy)
-    lon_lo, lon_hi = math.floor(minx), math.floor(maxx)
-    tiles = []
-    for lat in range(lat_lo, lat_hi + 1):
-        for lon in range(lon_lo, lon_hi + 1):
-            tiles.append((abs(lat), abs(lon), "N" if lat >= 0 else "S", "E" if lon >= 0 else "W"))
-    return tiles
+    elevation_m: np.ndarray
+    slope_degrees: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    source_used: str
+    attribution: str = DEM_ATTRIBUTION
 
 
 def _fetch_dem_from_s3(aoi: AOI):
-    """Live windowed read + mosaic from s3://copernicus-dem-30m. Isolated
-    as its own function so tests can mock exactly this call for the
-    cloud-fallback path without touching the network.
-    """
-    tiles = _dem_tile_ids_for_bbox(aoi.bbox_4326)
-    urls = [S3_DEM_URL_TEMPLATE.format(ns=ns, lat=lat, ew=ew, lon=lon) for lat, lon, ns, ew in tiles]
-    logger.info("dem: cloud fallback, fetching %d tile(s) from s3://copernicus-dem-30m", len(urls))
-
-    with rasterio.Env(**config.GDAL_HTTP_RETRY_ENV):
-        datasets = [rasterio.open(url) for url in urls]
-        try:
-            mosaic, mosaic_transform = rio_merge(datasets, bounds=aoi.bbox_4326)
-            crs = datasets[0].crs
-            # Verified live during implementation: GLO-30 COG tiles report no
-            # nodata tag (void-filled product, no missing pixels within a
-            # tile) — read it from the dataset rather than assume, so a
-            # future change on the producer's side would surface here.
-            src_nodata = datasets[0].nodata
-        finally:
-            for ds in datasets:
-                ds.close()
-    return mosaic[0], mosaic_transform, crs, src_nodata
-
-
-def _read_local_window(path, aoi: AOI):
-    with rasterio.open(path) as ds:
-        window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
-        data = ds.read(1, window=window)
-        window_transform = ds.window_transform(window)
-        crs = ds.crs
-        src_nodata = ds.nodata
-    return data, window_transform, crs, src_nodata
+    return read_tile_mosaic(S3_DEM_URL_TEMPLATE, 1, aoi)
 
 
 def compute_slope_degrees(elevation: np.ndarray, resolution_m: float, nodata: float) -> np.ndarray:
@@ -150,24 +101,15 @@ def compute_slope_degrees(elevation: np.ndarray, resolution_m: float, nodata: fl
 
 def get_dem(aoi: AOI) -> DEMResult:
     def _compute() -> DEMResult:
-        match = find_local_raster_covering_aoi(config.LOCAL_DEM_DIR, aoi)
-        if match:
-            logger.info("dem: LOCAL HIT for aoi=%s -> %s", aoi.bbox_4326, match.path)
-            array, transform, crs, src_nodata = _read_local_window(match.path, aoi)
-            source_used = f"local:{match.path.name}"
-        else:
-            logger.info("dem: no local coverage for aoi=%s, falling back to cloud (S3)", aoi.bbox_4326)
-            array, transform, crs, src_nodata = _fetch_dem_from_s3(aoi)
-            source_used = "s3://copernicus-dem-30m"
-
+        array, transform, crs, src_nodata, source_used = read_local_or_cloud(
+            "dem", config.LOCAL_DEM_DIR, aoi, _fetch_dem_from_s3, "s3://copernicus-dem-30m"
+        )
         grid = compute_aoi_grid(aoi.bounds_utm)
         elevation = reproject_to_grid(
             array, transform, crs, grid,
             kind="continuous", src_nodata=src_nodata, dst_nodata=DEM_OUTPUT_NODATA, dtype=np.float32,
         )
-        nodata = require_defined_nodata(DEM_OUTPUT_NODATA, "dem")
-        slope = compute_slope_degrees(elevation, grid.resolution_m, nodata)
-
-        return DEMResult(elevation_m=elevation, slope_degrees=slope, grid=grid, nodata=nodata, source_used=source_used)
+        slope = compute_slope_degrees(elevation, grid.resolution_m, DEM_OUTPUT_NODATA)
+        return DEMResult(elevation, slope, grid, DEM_OUTPUT_NODATA, source_used)
 
     return cached_or_compute("dem", aoi, _compute)

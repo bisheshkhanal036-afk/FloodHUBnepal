@@ -31,8 +31,6 @@ import logging
 import geopandas as gpd
 
 from . import config
-from .aoi import AOI
-from .basins import to_utm_geom
 from .errors import DataSourceUnavailableError, DistrictNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -61,7 +59,7 @@ def _validate_districts_schema(gdf: gpd.GeoDataFrame, path) -> None:
         )
 
 
-def _load_districts() -> gpd.GeoDataFrame:
+def list_districts() -> gpd.GeoDataFrame:
     global _districts_gdf
     if _districts_gdf is not None:
         return _districts_gdf
@@ -98,27 +96,13 @@ def reset_districts_cache() -> None:
     _districts_gdf = None
 
 
-def district_area_km2(polygon) -> float:
-    """`polygon`'s own true area in km², reprojected to EPSG:32645
-    (SPEC.md, CRS convention: never compute area directly in degrees) —
-    mirrors basins.basin_area_km2, reusing the same reprojection via
-    basins.to_utm_geom rather than a second Transformer instance.
-    """
-    return to_utm_geom(polygon).area / 1_000_000.0
-
-
-def list_districts() -> gpd.GeoDataFrame:
-    """All 77 districts — no bbox screening needed (module docstring)."""
-    return _load_districts()
-
-
 def get_district(pcode: str):
     """A single district row (adm2_pcode + adm2_name + adm1_name +
     geometry, plus whatever other COD-AB attribute columns the source
     file carries). Raises DistrictNotFoundError if pcode isn't in the
     loaded dataset.
     """
-    gdf = _load_districts()
+    gdf = list_districts()
     try:
         row = gdf.loc[pcode]
     except KeyError:
@@ -126,19 +110,3 @@ def get_district(pcode: str):
     if isinstance(row, gpd.GeoDataFrame):
         row = row.iloc[0]
     return row
-
-
-def district_to_aoi(pcode: str) -> AOI:
-    """The bridge from a selected district to the existing AOI pipeline:
-    bbox_4326 is the district polygon's bounding envelope (derived
-    automatically), polygon is the true district geometry — exactly
-    basins.basin_to_aoi's own shape, so every existing AOI-consuming
-    function (DEM/WorldCover fetch, the overlay engine, hydrology's
-    basin-vs-bbox true-shape clipping) treats a district selection
-    identically to a basin selection, with no district-specific code
-    needed anywhere downstream of this function.
-    """
-    district = get_district(pcode)
-    polygon = district.geometry
-    minx, miny, maxx, maxy = polygon.bounds
-    return AOI(bbox_4326=(minx, miny, maxx, maxy), polygon=polygon)

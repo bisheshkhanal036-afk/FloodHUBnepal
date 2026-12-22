@@ -27,14 +27,14 @@ def test_finds_dem_fixture_that_covers_the_test_aoi():
     aoi = AOI(bbox_4326=TEST_AOI_BBOX_4326)
     match = find_local_raster_covering_aoi(FIXTURES_DIR / "dem", aoi)
     assert match is not None
-    assert match.path.name == "test_aoi_dem.tif"
+    assert match.name == "test_aoi_dem.tif"
 
 
 def test_finds_worldcover_fixture_that_covers_the_test_aoi():
     aoi = AOI(bbox_4326=TEST_AOI_BBOX_4326)
     match = find_local_raster_covering_aoi(FIXTURES_DIR / "worldcover", aoi)
     assert match is not None
-    assert match.path.name == "test_aoi_worldcover.tif"
+    assert match.name == "test_aoi_worldcover.tif"
 
 
 def test_returns_none_when_local_file_does_not_cover_the_aoi():

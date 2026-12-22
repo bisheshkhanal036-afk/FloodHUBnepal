@@ -9,6 +9,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 import rasterio
+from types import SimpleNamespace
+
 from affine import Affine
 from rasterio.crs import CRS
 
@@ -113,7 +115,7 @@ def _fake_chirps_window(bbox):
     pixel_h = (maxy - miny) / height
     transform = Affine(pixel_w, 0, minx, 0, -pixel_h, maxy)
     array = np.full((height, width), 1200.0, dtype=np.float32)
-    return array, transform, WGS84
+    return array, transform, WGS84, -9999.0
 
 
 def test_falls_back_to_cloud_when_no_local_coverage(test_aoi, monkeypatch):
@@ -175,6 +177,7 @@ def test_fetch_from_cloud_opens_the_dataset_with_the_shared_retry_env(test_aoi, 
 
     class FakeDataset:
         crs = WGS84
+        nodata = -9999.0
 
         def read(self, band, window):
             return np.full((20, 20), 1500.0, dtype=np.float32)
@@ -216,7 +219,7 @@ def test_whole_pixel_window_expands_a_sub_pixel_aoi_to_at_least_one_pixel():
     transform = Affine(0.05, 0, -180.0, 0, -0.05, 50.0)
     aoi = AOI(bbox_4326=(85.30, 27.70, 85.32, 27.72))
 
-    window = _whole_pixel_window(aoi, transform)
+    window = _whole_pixel_window(aoi, SimpleNamespace(transform=transform))
 
     assert window.width >= 1
     assert window.height >= 1
@@ -234,7 +237,7 @@ def test_whole_pixel_window_still_covers_a_multi_pixel_aoi_correctly():
     aoi = AOI(bbox_4326=(85.0, 27.0, 85.5, 27.5))  # ~50km, several real CHIRPS pixels wide
 
     raw = from_bounds(*aoi.bbox_4326, transform=transform)
-    window = _whole_pixel_window(aoi, transform)
+    window = _whole_pixel_window(aoi, SimpleNamespace(transform=transform))
 
     assert window.col_off <= raw.col_off
     assert window.row_off <= raw.row_off

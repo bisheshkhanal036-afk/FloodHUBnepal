@@ -66,25 +66,10 @@ class ShelterIdentificationResponse(BaseModel):
     @classmethod
     def from_result(cls, result: ShelterIdentificationResult) -> "ShelterIdentificationResponse":
         return cls(
-            cache_key=result.cache_key,
-            risk_surface_data_url=risk_surface_url(result.cache_key),
-            hazard_classes_data_url=hazard_classes_url(result.cache_key),
-            candidates=[
-                ShelterCandidateOut(
-                    geometry=mapping(c.geometry),
-                    footprint_area_m2=c.footprint_area_m2,
-                    hazard_class=c.hazard_class,
-                    hazard_label=c.hazard_label,
-                    distance_to_road_m=c.distance_to_road_m,
-                    population_density=c.population_density,
-                    suitability_score=c.suitability_score,
-                    rank=c.rank,
-                )
-                for c in result.candidates
-            ],
-            total_buildings_in_aoi=result.total_buildings_in_aoi,
-            excluded_too_small=result.excluded_too_small,
-            excluded_high_hazard=result.excluded_high_hazard,
-            excluded_no_data=result.excluded_no_data,
-            attribution=result.attribution,
+            **{
+                **vars(result),
+                "risk_surface_data_url": risk_surface_url(result.cache_key),
+                "hazard_classes_data_url": hazard_classes_url(result.cache_key),
+                "candidates": [{**vars(c), "geometry": mapping(c.geometry)} for c in result.candidates],
+            }
         )

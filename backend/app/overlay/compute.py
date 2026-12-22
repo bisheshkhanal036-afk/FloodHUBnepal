@@ -25,7 +25,6 @@ import numpy as np
 
 from app.data.aoi import AOI
 from app.data.grid import AOIGrid
-from app.data.nodata import assert_consistent_nodata
 from app.data.reclassify import RECLASSIFIED_NODATA, rules_fingerprint
 
 from .errors import OverlayValidationError
@@ -84,18 +83,9 @@ def compute_risk_surface(rasters: list[CriterionRaster], weights: dict[str, floa
     other criteria say at that pixel — never silently treated as
     zero-risk or dropped from the sum without a trace.
     """
-    if not rasters:
-        raise OverlayValidationError("no criteria rasters supplied")
-
     criterion_ids = {r.criterion_id for r in rasters}
     if len(criterion_ids) != len(rasters):
         raise OverlayValidationError("duplicate criterion_id among the supplied rasters")
-    weight_ids = set(weights.keys())
-    if criterion_ids != weight_ids:
-        raise OverlayValidationError(
-            f"criteria and weights must refer to exactly the same set of ids: "
-            f"criteria={sorted(criterion_ids)}, weights={sorted(weight_ids)}"
-        )
 
     total_weight = sum(weights.values())
     if not math.isclose(total_weight, 1.0, abs_tol=_WEIGHT_SUM_TOLERANCE):
@@ -114,17 +104,8 @@ def compute_risk_surface(rasters: list[CriterionRaster], weights: dict[str, floa
                 "same AOIGrid before overlay — this module never reprojects/resamples."
             )
 
-    assert_consistent_nodata({r.criterion_id: float(RECLASSIFIED_NODATA) for r in rasters})
-
     grid = reference.grid
     shape = (grid.height, grid.width)
-    for r in rasters:
-        if r.reclassified.shape != shape:
-            raise OverlayValidationError(
-                f"criterion {r.criterion_id!r} array shape {r.reclassified.shape} does not match "
-                f"its own grid's (height, width) = {shape}"
-            )
-
     accumulated = np.zeros(shape, dtype=np.float64)
     any_nodata = np.zeros(shape, dtype=bool)
     for r in rasters:

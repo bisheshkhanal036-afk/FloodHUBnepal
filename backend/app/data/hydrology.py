@@ -35,22 +35,19 @@ cleanly against numpy==2.1.2.
 from __future__ import annotations
 
 import hashlib
-import logging
+from dataclasses import dataclass
 
 import numpy as np
 import pyproj
 from rasterio.features import geometry_mask
-from shapely.geometry.base import BaseGeometry
-from shapely.ops import transform as shapely_transform
 
 from . import config
-from .aoi import AOI, UTM_45N, WGS84
+from .aoi import AOI
 from .attribution import DEM_ATTRIBUTION
 from .cache import cached_or_compute
 from .dem import SLOPE_OUTPUT_NODATA, compute_slope_degrees, get_dem
 from .grid import AOIGrid
-
-logger = logging.getLogger(__name__)
+from .moving_window import circular_kernel, circular_window_sum, radius_in_pixels
 
 # Shared nodata sentinel for every raster this module produces (flow
 # accumulation, TWI, drainage density) — consistent with dem.py's own
@@ -71,19 +68,6 @@ _DIRMAP = (64, 128, 1, 2, 4, 8, 16, 32)
 # blow up to a non-finite, non-rankable value on flat ground. ~0.057
 # degrees. Confirmed.
 MIN_SLOPE_RADIANS = 0.001
-
-_TO_GRID_CRS = pyproj.Transformer.from_crs(WGS84, UTM_45N, always_xy=True)
-
-
-def _polygon_inside_mask(polygon: BaseGeometry, grid: AOIGrid) -> np.ndarray:
-    """Boolean array, shape (grid.height, grid.width): True for every
-    pixel whose center falls inside `polygon` (reprojected from EPSG:4326
-    to the grid's own CRS — EPSG:32645, same as UTM_45N by construction).
-    """
-    polygon_grid_crs = shapely_transform(_TO_GRID_CRS.transform, polygon)
-    return geometry_mask(
-        [polygon_grid_crs], out_shape=(grid.height, grid.width), transform=grid.transform, invert=True
-    )
 
 
 def _hydrology_cache_version(aoi: AOI) -> str:
@@ -179,34 +163,18 @@ EDGE_RELIABILITY_WARNING = (
 )
 
 
+@dataclass
 class FlowAccumulationResult:
-    def __init__(
-        self,
-        flow_accumulation: np.ndarray,
-        flow_direction: np.ndarray,
-        grid: AOIGrid,
-        nodata: float,
-        valid_mask: np.ndarray,
-        clipped_to_polygon: bool,
-        attribution: str,
-        warning: str | None = None,
-        elevation_conditioned: np.ndarray | None = None,
-    ):
-        self.flow_accumulation = flow_accumulation
-        self.flow_direction = flow_direction
-        self.grid = grid
-        self.nodata = nodata
-        self.valid_mask = valid_mask
-        self.clipped_to_polygon = clipped_to_polygon
-        self.attribution = attribution
-        self.warning = warning
-        # The sink-filled/flat-resolved DEM flow_direction was actually
-        # derived from (see _run_pysheds_pipeline) -- optional (defaults
-        # None) purely so every existing TWI/drainage_density test fake
-        # that constructs this class without knowing about HAND keeps
-        # working unchanged; the real compute_flow_accumulation below
-        # always sets it. Only get_hand reads this field.
-        self.elevation_conditioned = elevation_conditioned
+    flow_accumulation: np.ndarray
+    flow_direction: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    valid_mask: np.ndarray
+    clipped_to_polygon: bool
+    attribution: str
+    warning: str | None = None
+    # The sink-filled, flat-resolved DEM that flow_direction came from; only get_hand reads it.
+    elevation_conditioned: np.ndarray | None = None
 
 
 def compute_flow_accumulation(aoi: AOI) -> FlowAccumulationResult:
@@ -230,7 +198,14 @@ def compute_flow_accumulation(aoi: AOI) -> FlowAccumulationResult:
 
     def _compute() -> FlowAccumulationResult:
         dem = get_dem(aoi)
-        inside_mask = _polygon_inside_mask(aoi.polygon, dem.grid) if aoi.polygon is not None else None
+        inside_mask = None
+        if aoi.polygon is not None:
+            inside_mask = geometry_mask(
+                [aoi.polygon_utm],
+                out_shape=(dem.grid.height, dem.grid.width),
+                transform=dem.grid.transform,
+                invert=True,
+            )
         flow_acc, flow_dir, valid, elevation_conditioned = _run_pysheds_pipeline(
             dem.elevation_m, dem.grid, dem.nodata, inside_mask
         )
@@ -253,13 +228,13 @@ def compute_flow_accumulation(aoi: AOI) -> FlowAccumulationResult:
     return cached_or_compute("hydrology", aoi, _compute, version=_hydrology_cache_version(aoi))
 
 
+@dataclass
 class TWIResult:
-    def __init__(self, twi: np.ndarray, grid: AOIGrid, nodata: float, attribution: str, warning: str | None = None):
-        self.twi = twi
-        self.grid = grid
-        self.nodata = nodata
-        self.attribution = attribution
-        self.warning = warning
+    twi: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    attribution: str
+    warning: str | None = None
 
 
 def get_twi(aoi: AOI) -> TWIResult:
@@ -329,8 +304,6 @@ def compute_drainage_density_raster(
     cell); at 10m resolution the two are close enough not to matter for
     a risk-ranking use case. Confirmed.
     """
-    from .moving_window import circular_kernel, circular_window_sum, radius_in_pixels
-
     stream_mask = valid_mask & (flow_accumulation >= threshold_cells)
     stream_length_m = np.where(stream_mask, resolution_m, 0.0)
 
@@ -343,20 +316,13 @@ def compute_drainage_density_raster(
     return density_km_per_km2.astype(np.float32)
 
 
+@dataclass
 class DrainageDensityResult:
-    def __init__(
-        self,
-        drainage_density: np.ndarray,
-        grid: AOIGrid,
-        nodata: float,
-        attribution: str,
-        warning: str | None = None,
-    ):
-        self.drainage_density = drainage_density
-        self.grid = grid
-        self.nodata = nodata
-        self.attribution = attribution
-        self.warning = warning
+    drainage_density: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    attribution: str
+    warning: str | None = None
 
 
 def get_drainage_density(aoi: AOI, threshold_cells: int | None = None) -> DrainageDensityResult:
@@ -406,13 +372,13 @@ def get_drainage_density(aoi: AOI, threshold_cells: int | None = None) -> Draina
     return cached_or_compute("drainage_density", aoi, _compute, version=version)
 
 
+@dataclass
 class HANDResult:
-    def __init__(self, hand: np.ndarray, grid: AOIGrid, nodata: float, attribution: str, warning: str | None = None):
-        self.hand = hand
-        self.grid = grid
-        self.nodata = nodata
-        self.attribution = attribution
-        self.warning = warning
+    hand: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    attribution: str
+    warning: str | None = None
 
 
 def _compute_hand_raster(

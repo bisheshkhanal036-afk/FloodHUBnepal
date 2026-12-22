@@ -27,7 +27,7 @@ from app.data.basins import (
     get_basin,
     list_basins_overlapping_nepal,
 )
-from app.data.errors import BasinNotFoundError, DataSourceUnavailableError
+from app.data.errors import DataSourceUnavailableError
 
 from .models import BasinAOIResponse, BasinDetail, BasinFeature, BasinFeatureCollection
 
@@ -47,6 +47,18 @@ def _check_level(level: int) -> None:
         )
 
 
+def _basin(hybas_id: int, level: int):
+    _check_level(level)
+    try:
+        return get_basin(hybas_id, level=level)
+    except DataSourceUnavailableError as exc:
+        raise _unavailable(exc) from exc
+
+
+def _unavailable(exc: DataSourceUnavailableError) -> HTTPException:
+    return HTTPException(status_code=503, detail={"error": "basins_unavailable", "message": str(exc)})
+
+
 @router.get("", response_model=BasinFeatureCollection)
 def list_basins(level: int = _LEVEL_QUERY) -> BasinFeatureCollection:
     """GeoJSON basin polygons overlapping Nepal's rough extent (a
@@ -59,20 +71,14 @@ def list_basins(level: int = _LEVEL_QUERY) -> BasinFeatureCollection:
     try:
         gdf = list_basins_overlapping_nepal(level=level)
     except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "basins_unavailable", "message": str(exc)}) from exc
+        raise _unavailable(exc) from exc
 
     return BasinFeatureCollection(features=[BasinFeature.from_basin_row(row, level=level) for _, row in gdf.iterrows()])
 
 
 @router.get("/{hybas_id}", response_model=BasinDetail)
 def get_basin_detail(hybas_id: int, level: int = _LEVEL_QUERY) -> BasinDetail:
-    _check_level(level)
-    try:
-        row = get_basin(hybas_id, level=level)
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "basins_unavailable", "message": str(exc)}) from exc
-    except BasinNotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"error": "basin_not_found", "message": str(exc)}) from exc
+    row = _basin(hybas_id, level)
 
     return BasinDetail.from_basin_row(row, level=level)
 
@@ -83,12 +89,6 @@ def get_basin_aoi(hybas_id: int, level: int = _LEVEL_QUERY) -> BasinAOIResponse:
     envelope) plus the true polygon — ready to paste directly into
     POST /api/overlay/compute's `aoi` field unchanged.
     """
-    _check_level(level)
-    try:
-        row = get_basin(hybas_id, level=level)
-    except DataSourceUnavailableError as exc:
-        raise HTTPException(status_code=503, detail={"error": "basins_unavailable", "message": str(exc)}) from exc
-    except BasinNotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"error": "basin_not_found", "message": str(exc)}) from exc
+    row = _basin(hybas_id, level)
 
     return BasinAOIResponse.from_basin_row(row)

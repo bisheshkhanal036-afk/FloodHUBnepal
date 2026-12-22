@@ -19,6 +19,15 @@ UTM_45N = "EPSG:32645"  # SPEC.md, CRS convention: all metric calculations use t
 _TO_UTM = Transformer.from_crs(WGS84, UTM_45N, always_xy=True)
 
 
+def to_utm(geom: BaseGeometry) -> BaseGeometry:
+    return shapely_transform(_TO_UTM.transform, geom)
+
+
+def geometry_area_km2(geom: BaseGeometry) -> float:
+    """True area of an EPSG:4326 geometry, measured in EPSG:32645."""
+    return to_utm(geom).area / 1_000_000.0
+
+
 @dataclass(frozen=True)
 class AOI:
     """bbox_4326 is (minx, miny, maxx, maxy) in EPSG:4326 degrees, matching
@@ -53,7 +62,7 @@ class AOI:
         """
         if self.polygon is None:
             return None
-        return shapely_transform(_TO_UTM.transform, self.polygon)
+        return to_utm(self.polygon)
 
     @property
     def bounds_utm(self) -> tuple[float, float, float, float]:
@@ -86,7 +95,7 @@ class AOI:
         envelope is large.
         """
         if self.polygon is not None:
-            return shapely_transform(_TO_UTM.transform, self.polygon).area / 1_000_000.0
+            return geometry_area_km2(self.polygon)
         minx, miny, maxx, maxy = self.bounds_utm
         return ((maxx - minx) * (maxy - miny)) / 1_000_000.0
 

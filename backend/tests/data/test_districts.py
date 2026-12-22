@@ -1,5 +1,5 @@
 """Tests for app/data/districts.py — district lookup and
-district_to_aoi(). Uses a tiny synthetic 3-district fixture
+district-shaped AOIs. Uses a tiny synthetic 3-district fixture
 (tests/data/fixtures/basins/test_districts.shp, same directory the basin
 fixtures live in), never the real HDX COD-AB download.
 """
@@ -9,10 +9,8 @@ from __future__ import annotations
 import pytest
 
 from app.data import config
-from app.data.aoi import AOI
+from app.data.aoi import AOI, geometry_area_km2
 from app.data.districts import (
-    district_area_km2,
-    district_to_aoi,
     get_district,
     list_districts,
     reset_districts_cache,
@@ -25,6 +23,11 @@ FIXTURE_PATH = FIXTURES_DIR / "basins" / "test_districts.shp"
 DISTRICT_A = "NP9901"  # box(85.0, 27.0, 85.2, 27.2), "Testpur"
 DISTRICT_B = "NP9902"  # box(84.0, 28.0, 84.3, 28.3), "Testganj"
 DISTRICT_MATCHING_TEST_AOI = "NP9903"  # box(85.3050, 27.7020, 85.3110, 27.7080) -- == tests/data's TEST_AOI_BBOX_4326
+
+
+def district_to_aoi(pcode) -> AOI:
+    polygon = get_district(pcode).geometry
+    return AOI(bbox_4326=polygon.bounds, polygon=polygon)
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +58,7 @@ def test_list_districts_includes_all_three_fixture_districts():
 
 def test_district_area_km2_is_positive():
     row = get_district(DISTRICT_A)
-    assert district_area_km2(row.geometry) > 0
+    assert geometry_area_km2(row.geometry) > 0
 
 
 def test_district_to_aoi_produces_a_valid_aoi_with_bbox_and_polygon():

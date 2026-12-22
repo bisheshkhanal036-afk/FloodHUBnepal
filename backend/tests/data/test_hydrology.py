@@ -25,7 +25,6 @@ from app.data.hydrology import (
     FlowAccumulationResult,
     _compute_hand_raster,
     _hydrology_cache_version,
-    _polygon_inside_mask,
     _run_pysheds_pipeline,
     compute_drainage_density_raster,
     compute_flow_accumulation,
@@ -150,30 +149,6 @@ def test_polygon_clip_and_bbox_produce_different_flow_accumulation_near_the_boun
     assert (acc_clipped[2:, 2] < acc_unclipped[2:, 2]).all()
     # Hand-verified: [1, 4, 8, 12, 20] vs. the unclipped [1, 4, 9, 14, 25].
     assert list(acc_clipped[:, 2]) == [1.0, 4.0, 8.0, 12.0, 20.0]
-
-
-def test_polygon_inside_mask_matches_the_polygon_reprojected_onto_the_grid():
-    # A grid whose origin/extent is a round UTM box, and a polygon
-    # covering exactly its right half -- easy to hand-check which pixels
-    # should end up True.
-    grid = AOIGrid(crs="EPSG:32645", resolution_m=10.0, origin_x=0.0, origin_y=100.0, width=10, height=10)
-    # box() in EPSG:32645 directly (skip the 4326 reprojection round-trip
-    # by using a polygon whose CRS transform is identity-like enough to
-    # hand-check -- this exercises the reprojection path with a real,
-    # if tiny, geographic polygon over Kathmandu).
-    from pyproj import Transformer
-
-    to_wgs84 = Transformer.from_crs("EPSG:32645", "EPSG:4326", always_xy=True)
-    utm_half = box(50.0, 0.0, 100.0, 100.0)  # right half of the 100x100m grid
-    from shapely.ops import transform as shapely_transform
-
-    polygon_4326 = shapely_transform(to_wgs84.transform, utm_half)
-
-    mask = _polygon_inside_mask(polygon_4326, grid)
-
-    assert mask.shape == (10, 10)
-    assert not mask[:, :5].any(), "left half (x < 50) must be outside"
-    assert mask[:, 5:].all(), "right half (x >= 50) must be inside"
 
 
 # --- cache versioning: a basin AOI and a same-bbox plain AOI must never collide ---

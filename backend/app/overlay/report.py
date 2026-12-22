@@ -14,7 +14,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path
+
+from shapely.geometry import mapping
 
 from app.ahp.hierarchy import HierarchyResult, compute_hierarchy
 from app.data import config
@@ -26,8 +27,7 @@ from app.data.reclassify import RECLASSIFIED_NODATA
 
 from .building_classification import ClassifiedBuilding, classify_buildings
 from .compute import _mask_array_to_polygon
-from .errors import OverlayValidationError
-from .geotiff import write_hazard_class_geotiff
+from .geotiff import write_geotiff
 from .hazard_classes import HIGH_RISK_CLASSES, risk_surface_to_hazard_classes
 from .service import OverlayCriterionRequest, OverlayResult, compute_overlay
 from .urls import criterion_raster_url
@@ -36,8 +36,8 @@ from .zonal_stats import ZonalClassStats, compute_zonal_stats
 
 @dataclass(frozen=True)
 class AOIReportInfo:
-    bbox_4326: tuple[float, float, float, float]
-    polygon_geojson: dict | None
+    bbox: tuple[float, float, float, float]
+    polygon: dict | None
     area_km2: float
     hybas_id: int | None
     support_status: str | None
@@ -195,13 +195,6 @@ def _weighting_consistency_warning(final_weights: dict[str, float], ahp: Hierarc
     return None
 
 
-def _criterion_raster_tif_path(cache_key: str, criterion_id: str) -> Path:
-    # config.PROCESSED_CACHE_DIR read dynamically at call time (not
-    # imported by value), same convention every other module in this
-    # feature already follows, so tests can monkeypatch it.
-    return config.PROCESSED_CACHE_DIR / "criterion_rasters" / f"{cache_key}_{criterion_id}.tif"
-
-
 def _materialize_criterion_rasters(overlay_result: OverlayResult, cache_key: str, aoi: AOI) -> dict[str, str]:
     """Writes each of `overlay_result.criterion_rasters` to its own
     GeoTIFF, if not already on disk, and returns {criterion_id:
@@ -211,7 +204,7 @@ def _materialize_criterion_rasters(overlay_result: OverlayResult, cache_key: str
     bytes simply don't exist until a report is generated for this
     cache_key.
 
-    Reuses write_hazard_class_geotiff (overlay/geotiff.py) as-is rather
+    Reuses write_geotiff (overlay/geotiff.py) as-is rather
     than a new writer: a reclassified criterion raster (uint8, values
     1-5, RECLASSIFIED_NODATA=0) is byte-for-byte the same shape/dtype/
     nodata convention as a hazard-class raster.
@@ -230,12 +223,12 @@ def _materialize_criterion_rasters(overlay_result: OverlayResult, cache_key: str
     """
     urls: dict[str, str] = {}
     for criterion_raster in overlay_result.criterion_rasters:
-        path = _criterion_raster_tif_path(cache_key, criterion_raster.criterion_id)
+        path = config.PROCESSED_CACHE_DIR / "criterion_rasters" / f"{cache_key}_{criterion_raster.criterion_id}.tif"
         if not path.exists():
             array = criterion_raster.reclassified
             if aoi.polygon is not None:
                 array = _mask_array_to_polygon(array, criterion_raster.grid, RECLASSIFIED_NODATA, aoi.polygon_utm)
-            write_hazard_class_geotiff(path, array, criterion_raster.grid, RECLASSIFIED_NODATA)
+            write_geotiff(path, array, criterion_raster.grid, RECLASSIFIED_NODATA)
         urls[criterion_raster.criterion_id] = criterion_raster_url(cache_key, criterion_raster.criterion_id)
     return urls
 
@@ -279,11 +272,6 @@ def compute_vulnerability_report(
 
     ahp_result: HierarchyResult | None = None
     if weighting_method == "ahp":
-        if ahp_cluster_comparison is None or ahp_within_cluster_comparisons is None:
-            raise OverlayValidationError(
-                "weighting_method='ahp' requires both ahp_cluster_comparison and "
-                "ahp_within_cluster_comparisons"
-            )
         ahp_result = compute_hierarchy(ahp_cluster_comparison, ahp_within_cluster_comparisons)
 
     def _compute_core() -> VulnerabilityReportCore:
@@ -327,8 +315,8 @@ def compute_vulnerability_report(
         cache_key=cache_key,
         generated_at=datetime.now(timezone.utc).isoformat(),
         aoi=AOIReportInfo(
-            bbox_4326=aoi.bbox_4326,
-            polygon_geojson=_polygon_geojson(aoi),
+            bbox=aoi.bbox_4326,
+            polygon=mapping(aoi.polygon) if aoi.polygon is not None else None,
             area_km2=aoi.area_km2,
             hybas_id=hybas_id,
             support_status=support_status,
@@ -351,11 +339,3 @@ def compute_vulnerability_report(
         high_risk_population_pct=(100.0 * high_risk_population / total_population) if total_population else 0.0,
         attribution=overlay_result.attribution,
     )
-
-
-def _polygon_geojson(aoi: AOI) -> dict | None:
-    if aoi.polygon is None:
-        return None
-    from shapely.geometry import mapping
-
-    return mapping(aoi.polygon)

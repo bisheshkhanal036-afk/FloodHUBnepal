@@ -13,8 +13,6 @@ and the researcher tool stays completely untouched.
 
 from __future__ import annotations
 
-import logging
-
 from fastapi import APIRouter, HTTPException
 
 from app.data.errors import DataSourceUnavailableError
@@ -22,8 +20,6 @@ from app.data.errors import DataSourceUnavailableError
 from .models import CitizenAssessRequest, CitizenAssessResponse
 from .profile import CITIZEN_CRITERIA, VALIDATION, normalized_weights
 from .service import PILOT_BBOX, PILOT_NAME_EN, PILOT_NAME_NE, assess
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/citizen", tags=["citizen"])
 

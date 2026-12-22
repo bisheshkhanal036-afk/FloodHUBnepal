@@ -11,15 +11,16 @@ can reuse it directly rather than reimplementing the transform.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import geopandas as gpd
 import numpy as np
-from rasterio.features import rasterize
 from scipy.ndimage import distance_transform_edt
 
 from .aoi import AOI
 from .attribution import OSM_ATTRIBUTION
 from .cache import cached_or_compute
-from .grid import AOIGrid, compute_aoi_grid
+from .grid import AOIGrid, compute_aoi_grid, rasterize_features
 from .osm import get_osm_features, get_waterways
 
 # Distance in meters is always >= 0, so a negative sentinel is
@@ -51,58 +52,30 @@ def compute_distance_raster(features: gpd.GeoDataFrame, grid: AOIGrid) -> np.nda
     raster in this layer already operates at, and standard practice for
     a Euclidean-distance GIS raster built at this scale. Confirmed.
     """
-    if features.crs is not None and str(features.crs) != grid.crs:
-        features = features.to_crs(grid.crs)
-
-    geoms = [geom for geom in features.geometry if geom is not None and not geom.is_empty]
-    if not geoms:
+    feature_mask = rasterize_features(features, grid, all_touched=True)
+    if feature_mask is None:
         return np.full((grid.height, grid.width), DISTANCE_RASTER_NODATA, dtype=np.float32)
-
-    feature_mask = rasterize(
-        ((geom, 1) for geom in geoms),
-        out_shape=(grid.height, grid.width),
-        transform=grid.transform,
-        fill=0,
-        all_touched=True,
-        dtype=np.uint8,
-    )
 
     distance_m = distance_transform_edt(feature_mask == 0, sampling=(grid.resolution_m, grid.resolution_m))
     return distance_m.astype(np.float32)
 
 
+@dataclass
 class DistanceRasterResult:
-    def __init__(self, distance_m: np.ndarray, grid: AOIGrid, nodata: float, attribution: str):
-        self.distance_m = distance_m
-        self.grid = grid
-        self.nodata = nodata
-        self.attribution = attribution
+    distance_m: np.ndarray
+    grid: AOIGrid
+    nodata: float
+    attribution: str
+
+
+def _distance_to(features: gpd.GeoDataFrame, aoi: AOI) -> DistanceRasterResult:
+    grid = compute_aoi_grid(aoi.bounds_utm)
+    return DistanceRasterResult(compute_distance_raster(features, grid), grid, DISTANCE_RASTER_NODATA, OSM_ATTRIBUTION)
 
 
 def get_distance_to_river(aoi: AOI) -> DistanceRasterResult:
-    def _compute() -> DistanceRasterResult:
-        waterways = get_waterways(aoi).waterways
-        grid = compute_aoi_grid(aoi.bounds_utm)
-        distance_m = compute_distance_raster(waterways, grid)
-        return DistanceRasterResult(
-            distance_m=distance_m, grid=grid, nodata=DISTANCE_RASTER_NODATA, attribution=OSM_ATTRIBUTION
-        )
-
-    return cached_or_compute("dist_to_river", aoi, _compute)
+    return cached_or_compute("dist_to_river", aoi, lambda: _distance_to(get_waterways(aoi).waterways, aoi))
 
 
 def get_distance_to_road(aoi: AOI) -> DistanceRasterResult:
-    """Reuses get_osm_features(aoi).roads — the same road/highway network
-    get_osm_features already fetches for the buildings+roads source — no
-    new OSM query, per the brief.
-    """
-
-    def _compute() -> DistanceRasterResult:
-        roads = get_osm_features(aoi).roads
-        grid = compute_aoi_grid(aoi.bounds_utm)
-        distance_m = compute_distance_raster(roads, grid)
-        return DistanceRasterResult(
-            distance_m=distance_m, grid=grid, nodata=DISTANCE_RASTER_NODATA, attribution=OSM_ATTRIBUTION
-        )
-
-    return cached_or_compute("dist_to_road", aoi, _compute)
+    return cached_or_compute("dist_to_road", aoi, lambda: _distance_to(get_osm_features(aoi).roads, aoi))

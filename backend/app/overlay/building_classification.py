@@ -51,13 +51,15 @@ class ClassifiedBuilding:
     hazard_label: str | None
 
 
-def _centroid_hazard_class(centroid, transform, hazard_class_raster: np.ndarray) -> int | None:
-    height, width = hazard_class_raster.shape
-    row, col = rowcol(transform, centroid.x, centroid.y)
+def sample_at_point(array: np.ndarray, transform, nodata: float | None, x: float, y: float) -> float | None:
+    height, width = array.shape
+    row, col = rowcol(transform, x, y)
     if not (0 <= row < height and 0 <= col < width):
         return None
-    value = int(hazard_class_raster[row, col])
-    return value if value != HAZARD_CLASS_NODATA else None
+    value = array[row, col].item()
+    if nodata is not None and value == nodata:
+        return None
+    return value
 
 
 def classify_buildings(
@@ -123,9 +125,10 @@ def classify_buildings(
         if hazard_class is None:
             # Too small to rasterize to any labeled pixel -- fall back to
             # a direct centroid sample rather than leaving it unclassified.
-            hazard_class = _centroid_hazard_class(geom_utm.centroid, grid.transform, hazard_class_raster)
+            hazard_class = sample_at_point(
+                hazard_class_raster, grid.transform, HAZARD_CLASS_NODATA, geom_utm.centroid.x, geom_utm.centroid.y
+            )
 
-        label_str = HAZARD_CLASS_LABELS.get(hazard_class) if hazard_class is not None else None
-        results.append(ClassifiedBuilding(geometry=geom_original, hazard_class=hazard_class, hazard_label=label_str))
+        results.append(ClassifiedBuilding(geometry=geom_original, hazard_class=hazard_class, hazard_label=HAZARD_CLASS_LABELS.get(hazard_class)))
 
     return results

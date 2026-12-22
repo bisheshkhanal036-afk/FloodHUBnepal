@@ -12,8 +12,7 @@ the codebase, not a replacement for it.
 
 **Environment**: Windows 11, PowerShell primary shell, Bash tool also
 available (POSIX). Project root: `c:\important documents\AcademicCV_Bishesh`.
-Runs via `docker compose up -d` (3 services: `backend`, `frontend`,
-`db`). Backend on `http://localhost:8000`, frontend dev server on
+Runs via `docker compose up -d` (2 services: `backend`, `frontend`). Backend on `http://localhost:8000`, frontend dev server on
 `http://localhost:5173`. `git status` should be clean at handoff time
 — if not, check `git log -1` and `git diff` before doing anything else.
 
@@ -37,8 +36,7 @@ not shown in the app's Credits section, but that is now a product
 choice, not a missing-citation blocker), not a toy demo.
 
 **Architecture**: FastAPI (Python 3.12) backend + React (Vite, plain
-JS not TypeScript) frontend + PostGIS (currently unused by the app's
-own logic — provisioned but no table/model reads from it yet) +
+JS not TypeScript) frontend +
 Docker Compose for local dev. No auth, no user accounts, no
 persistence of AOIs or past results (explicitly "not yet implemented").
 

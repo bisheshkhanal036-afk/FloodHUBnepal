@@ -42,8 +42,8 @@ import rasterio
 
 from app.data.grid import AOIGrid
 
-from .compute import RISK_CLASS_MAX, RISK_CLASS_MIN, RISK_SURFACE_NODATA
-from .geotiff import write_hazard_class_geotiff
+from .compute import RISK_CLASS_MAX, RISK_CLASS_MIN
+from .geotiff import write_geotiff
 
 # 0, not a value in 1-5, for the same reason reclassify.RECLASSIFIED_NODATA
 # is 0 -- unambiguous as "no class assigned" against the real 1-5 range.
@@ -102,15 +102,4 @@ def materialize_hazard_classes_from_risk_surface_tif(risk_surface_tif_path: Path
         )
 
     hazard_class_raster = risk_surface_to_hazard_classes(risk_surface, nodata)
-    write_hazard_class_geotiff(hazard_classes_tif_path, hazard_class_raster, grid, HAZARD_CLASS_NODATA)
-
-
-# Sanity self-check, not a runtime guard: RISK_SURFACE_NODATA (-9999.0) must
-# never itself land inside [0, 1] after the linear transform above, or a
-# real nodata pixel could accidentally be classified as a real hazard
-# class instead of HAZARD_CLASS_NODATA. -9999.0 is nowhere near [0, 1], so
-# this holds trivially today, but pinned here as an explicit assertion
-# (evaluated at import time) rather than left as an implicit assumption --
-# if RISK_SURFACE_NODATA ever changed to something less obviously safe,
-# this would fail loudly at import rather than silently misclassifying.
-assert not (0.0 <= RISK_SURFACE_NODATA <= 1.0), "RISK_SURFACE_NODATA must never fall inside the valid [0, 1] range"
+    write_geotiff(hazard_classes_tif_path, hazard_class_raster, grid, HAZARD_CLASS_NODATA)

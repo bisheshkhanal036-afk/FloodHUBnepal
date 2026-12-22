@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
-from .errors import AHPConsistencyError, AHPValidationError
 from .hierarchy import compute_hierarchy
 from .models import AHPComputeRequest, AHPComputeResponse
 
@@ -27,11 +26,6 @@ def compute_ahp(payload: AHPComputeRequest) -> AHPComputeResponse:
     within_cluster_comparisons = {
         name: m.model_dump() for name, m in payload.within_cluster_comparisons.items()
     }
-    try:
-        result = compute_hierarchy(cluster_comparison, within_cluster_comparisons)
-    except AHPConsistencyError as exc:
-        raise HTTPException(status_code=422, detail=exc.to_dict()) from exc
-    except AHPValidationError as exc:
-        raise HTTPException(status_code=422, detail={"error": "ahp_validation_error", "message": str(exc)}) from exc
+    result = compute_hierarchy(cluster_comparison, within_cluster_comparisons)
 
-    return AHPComputeResponse.from_hierarchy_result(result)
+    return AHPComputeResponse.model_validate(result)

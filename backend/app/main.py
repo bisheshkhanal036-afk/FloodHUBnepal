@@ -14,14 +14,24 @@ import os
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.ahp import router as ahp_router
+from app.ahp.errors import AHPConsistencyError, AHPValidationError
 from app.basins import router as basins_router
 from app.citizen import router as citizen_router
+from app.data.errors import (
+    BasinNotFoundError,
+    DataSourceUnavailableError,
+    DistrictNotFoundError,
+    ReclassificationError,
+)
 from app.districts import router as districts_router
 from app.overlay import router as overlay_router
+from app.overlay.errors import OverlayValidationError
+from app.overlay.meteor_tile_proxy import MeteorTileNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +101,31 @@ app.include_router(basins_router)
 app.include_router(citizen_router)
 app.include_router(districts_router)
 app.include_router(overlay_router)
+
+
+# What each domain error means over HTTP. Routes catch one themselves only where its meaning differs.
+_ERROR_RESPONSES = {
+    OverlayValidationError: (422, "overlay_validation_error"),
+    ReclassificationError: (422, "overlay_data_error"),
+    AHPValidationError: (422, "ahp_validation_error"),
+    AHPConsistencyError: (422, "ahp_consistency_check_failed"),
+    MeteorTileNotFoundError: (404, "meteor_tile_not_found"),
+    BasinNotFoundError: (404, "basin_not_found"),
+    DistrictNotFoundError: (404, "district_not_found"),
+    DataSourceUnavailableError: (503, "data_source_unavailable"),
+}
+
+
+def _error_response(_request: Request, exc: Exception) -> JSONResponse:
+    status, code = _ERROR_RESPONSES[type(exc)]
+    detail = {"error": code, "message": str(exc)}
+    if isinstance(exc, AHPConsistencyError):
+        detail["failures"] = exc.failures
+    return JSONResponse({"detail": detail}, status_code=status)
+
+
+for _error_type in _ERROR_RESPONSES:
+    app.add_exception_handler(_error_type, _error_response)
 
 
 @app.get("/")
