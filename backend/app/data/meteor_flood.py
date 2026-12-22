@@ -64,9 +64,8 @@ worst real modeled cells.
 Net effect: every pixel in the analysis grid now gets a real depth
 value (0.0, a real modeled depth, or 5.0), and METEOR_FLOOD_OUTPUT_NODATA
 is in practice unreachable -- kept declared anyway (passed to
-reproject_to_grid's dst_nodata, guarded by require_defined_nodata) only
-because SPEC.md's nodata-handling convention requires every output to
-declare one explicitly, per nodata.py's own docstring, not because this
+reproject_to_grid's dst_nodata) only because SPEC.md's nodata-handling
+convention requires every output to declare one explicitly, not because this
 module expects to ever actually emit it. The low-in-domain-coverage
 `.warning` the first version attached is gone along with it -- there is
 no coverage gap left to warn about; DATA_GAP_DISCLAIMERS' own
@@ -144,8 +143,7 @@ def _whole_pixel_window(aoi: AOI, ds) -> Window:
     start before the dataset's own origin; the far/high edge is left
     unclamped against the dataset's width/height, since `ds.read()` on a
     window that extends slightly past a raster's own bounds already
-    behaves safely today (this project's other windowed reads --
-    dem.py/chirps.py's own `_read_local_window` -- rely on the same
+    behaves safely today (this project's other windowed reads rely on the same
     property, unbuffered).
     """
     window = from_bounds(*aoi.bbox_4326, transform=ds.transform)
@@ -223,7 +221,7 @@ def get_meteor_flood_hazard(aoi: AOI) -> MeteorFloodResult:
         # docstring) -- every pixel this reprojection could possibly
         # produce is real data now, so there is nothing left to warn
         # about. dst_nodata above exists only to satisfy
-        # require_defined_nodata/SPEC.md's nodata-handling convention for
+        # SPEC.md's nodata-handling convention for
         # the one theoretical case reproject_to_grid itself could still
         # produce it (an AOI extending beyond this GeoTIFF's own raster
         # bounds entirely, which -- since it covers all of Nepal -- this

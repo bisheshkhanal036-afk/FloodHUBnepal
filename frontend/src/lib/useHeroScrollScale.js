@@ -16,6 +16,7 @@
 // event) to keep it cheap -- this is the only scroll listener on the
 // page, not a pattern repeated per-section.
 import { useEffect, useRef, useState } from 'react'
+import { prefersReducedMotion } from './reducedMotion'
 
 const MIN_SCALE = 0.86
 const MAX_SCALE = 1.0
@@ -28,13 +29,7 @@ export function useHeroScrollScale() {
     const el = ref.current
     if (!el) return
 
-    let reducedMotion = false
-    try {
-      reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    } catch {
-      // matchMedia unavailable in some test/embed environments -- fall through to the animated path
-    }
-    if (reducedMotion) {
+    if (prefersReducedMotion()) {
       setScale(MAX_SCALE)
       return
     }

@@ -90,9 +90,14 @@ export function riskValueToRgb(value, scheme = DEFAULT_RISK_COLOR_SCHEME) {
   return stops[stops.length - 1][1]
 }
 
-export function riskValueToCssColor(value, scheme = DEFAULT_RISK_COLOR_SCHEME) {
+function riskValueToCssColor(value, scheme = DEFAULT_RISK_COLOR_SCHEME) {
   const [r, g, b] = riskValueToRgb(value, scheme)
   return `rgb(${r}, ${g}, ${b})`
+}
+
+/** Colour of hazard class 1-5, always on the 'risk' scheme. */
+export function hazardClassColor(hazardClass) {
+  return riskValueToCssColor((hazardClass - 1) / 4)
 }
 
 /** Legend stops for the given scheme (defaults to 'risk') -- was a static RISK_LEGEND_STOPS export; now a function since there are 3 schemes to choose from. */

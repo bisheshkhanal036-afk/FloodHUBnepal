@@ -10,6 +10,7 @@ import { absoluteDataUrl } from '../api/client'
 import { CRITERIA_BY_ID } from '../config/criteria'
 import { RISK_COLOR_SCHEMES, RISK_COLOR_SCHEME_LABELS, riskLegendStops } from '../lib/colorRamp'
 import { useAppState } from '../state/AppStateContext'
+import AttributionList from './AttributionList'
 import ReclassificationTable from './ReclassificationTable'
 
 export default function ResultPanel() {
@@ -113,14 +114,7 @@ export default function ResultPanel() {
         </div>
       )}
 
-      <div className="attribution">
-        <h5>Data attribution</h5>
-        <ul>
-          {result.attribution.map((a) => (
-            <li key={a}>{a}</li>
-          ))}
-        </ul>
-      </div>
+      <AttributionList items={result.attribution} />
     </div>
   )
 }

@@ -17,6 +17,7 @@
 // state already is, and the hero is inside the viewport the instant the
 // page loads.
 import { useEffect, useRef, useState } from 'react'
+import { prefersReducedMotion } from './reducedMotion'
 
 export function useScrollZoom({ threshold = 0.35, rootMargin = '-10% 0px -10% 0px' } = {}) {
   const ref = useRef(null)
@@ -29,13 +30,7 @@ export function useScrollZoom({ threshold = 0.35, rootMargin = '-10% 0px -10% 0p
     // Accessibility: prefers-reduced-motion skips the observer entirely
     // and jumps straight to the fully-visible end state -- no motion, no
     // dependency on scroll position, content just there from the start.
-    let reducedMotion = false
-    try {
-      reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    } catch {
-      // matchMedia unavailable in some test/embed environments -- fall through to the animated path
-    }
-    if (reducedMotion) {
+    if (prefersReducedMotion()) {
       setActive(true)
       return
     }

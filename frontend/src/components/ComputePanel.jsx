@@ -4,8 +4,8 @@
 // (src/state/AppStateContext.jsx's useFinalWeights), and shows the
 // loading/error/disabled-reason states the brief calls for.
 //
-// Uses the STREAMING endpoint (computeOverlayStream), not the plain
-// computeOverlay -- real per-step progress from the backend (see
+// Uses the STREAMING endpoint (computeOverlayStream), not the
+// plain POST /compute -- real per-step progress from the backend (see
 // api/client.js's own docstring for why this isn't a fabricated/
 // animated progress bar), rendered live below the button as each SSE
 // event arrives.
@@ -99,10 +99,9 @@ export default function ComputePanel() {
       <button type="button" className="compute-button" disabled={disabled} onClick={handleCompute}>
         {state.overlay.status === 'loading' ? 'Computing…' : 'Compute risk map'}
       </button>
-      {disabled && disabledReason && !missingAoi && state.overlay.status !== 'loading' && (
+      {disabledReason && (missingAoi || state.overlay.status !== 'loading') && (
         <p className="panel__hint">{disabledReason}</p>
       )}
-      {missingAoi && <p className="panel__hint">{disabledReason}</p>}
       {state.overlay.status === 'loading' && usesOsmSource && (
         <p className="panel__hint">
           A road/river-distance criterion is selected — the first parse of a real local OSM extract can take several

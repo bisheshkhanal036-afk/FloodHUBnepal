@@ -25,7 +25,7 @@ function scaleLabel(k, rowLabel, colLabel) {
   return k > 0 ? `${rowLabel} is ${k}× more important` : `${colLabel} is ${Math.abs(k)}× more important`
 }
 
-export default function PairwiseMatrixEditor({ items, labels, matrix, onChange, disabled = false }) {
+export default function PairwiseMatrixEditor({ items, labels, matrix, onChange }) {
   if (items.length < 2) return null
 
   return (
@@ -44,7 +44,6 @@ export default function PairwiseMatrixEditor({ items, labels, matrix, onChange, 
               </span>
               <select
                 className="pairwise-row__select"
-                disabled={disabled}
                 value={currentScale}
                 onChange={(e) => {
                   const k = Number(e.target.value)

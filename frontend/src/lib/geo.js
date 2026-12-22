@@ -7,6 +7,12 @@
 // authoritative check regardless of what this constant says.
 export const AREA_CAP_KM2 = 1000.0
 
+// Not Math.min(...values): an imported boundary can have more points than a call can take arguments.
+const min = (values) => values.reduce((a, b) => Math.min(a, b), Infinity)
+const max = (values) => values.reduce((a, b) => Math.max(a, b), -Infinity)
+
+const metersPerDegree = (lat) => ({ x: 111_320 * Math.cos((lat * Math.PI) / 180), y: 110_540 })
+
 /**
  * Approximate area of a EPSG:4326 bbox in km^2, via an equirectangular
  * (flat-earth) approximation scaled by the bbox's mean latitude. This is
@@ -21,32 +27,18 @@ export const AREA_CAP_KM2 = 1000.0
  * authority on whether a request will be accepted.
  */
 export function approxBboxAreaKm2([minLng, minLat, maxLng, maxLat]) {
-  const meanLatRad = ((minLat + maxLat) / 2) * (Math.PI / 180)
-  const metersPerDegLng = 111_320 * Math.cos(meanLatRad)
-  const metersPerDegLat = 110_540
-  const widthM = (maxLng - minLng) * metersPerDegLng
-  const heightM = (maxLat - minLat) * metersPerDegLat
-  return Math.abs(widthM * heightM) / 1_000_000
+  const { x, y } = metersPerDegree((minLat + maxLat) / 2)
+  return Math.abs((maxLng - minLng) * x * (maxLat - minLat) * y) / 1_000_000
 }
 
 /** Normalizes two arbitrary drag corners into [minLng, minLat, maxLng, maxLat]. */
-export function cornersToBbox([lng1, lat1], [lng2, lat2]) {
-  return [Math.min(lng1, lng2), Math.min(lat1, lat2), Math.max(lng1, lng2), Math.max(lat1, lat2)]
-}
+export const cornersToBbox = (a, b) => pointsToBbox([a, b])
 
 /** Bounding box (EPSG:4326) of an arbitrary array of [lng, lat] points -- a free-drawn polygon's own vertices, or an imported geometry's ring. */
 export function pointsToBbox(points) {
-  let minLng = Infinity
-  let minLat = Infinity
-  let maxLng = -Infinity
-  let maxLat = -Infinity
-  for (const [lng, lat] of points) {
-    if (lng < minLng) minLng = lng
-    if (lng > maxLng) maxLng = lng
-    if (lat < minLat) minLat = lat
-    if (lat > maxLat) maxLat = lat
-  }
-  return [minLng, minLat, maxLng, maxLat]
+  const lngs = points.map(([lng]) => lng)
+  const lats = points.map(([, lat]) => lat)
+  return [min(lngs), min(lats), max(lngs), max(lats)]
 }
 
 /**
@@ -60,10 +52,8 @@ export function pointsToBbox(points) {
  */
 export function approxPolygonAreaKm2(ring) {
   if (ring.length < 3) return 0
-  const meanLatRad = (ring.reduce((sum, [, lat]) => sum + lat, 0) / ring.length) * (Math.PI / 180)
-  const metersPerDegLng = 111_320 * Math.cos(meanLatRad)
-  const metersPerDegLat = 110_540
-  const projected = ring.map(([lng, lat]) => [lng * metersPerDegLng, lat * metersPerDegLat])
+  const { x, y } = metersPerDegree(ring.reduce((sum, [, lat]) => sum + lat, 0) / ring.length)
+  const projected = ring.map(([lng, lat]) => [lng * x, lat * y])
 
   let twiceArea = 0
   for (let i = 0; i < projected.length; i++) {

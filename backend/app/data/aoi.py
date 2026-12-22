@@ -38,7 +38,7 @@ class AOI:
     bbox_4326/bounds_utm keeps working completely unchanged for this
     case), or a true EPSG:4326 Polygon/MultiPolygon when the AOI came
     from something with real shape, like a selected basin
-    (basins.basin_to_aoi) — in which case bbox_4326 is that geometry's
+    — in which case bbox_4326 is that geometry's
     bounding envelope, derived automatically, and consumers that don't
     care about true-shape correctness (DEM/WorldCover fetch, the overlay
     engine, all of it today) can simply ignore `polygon` and keep working

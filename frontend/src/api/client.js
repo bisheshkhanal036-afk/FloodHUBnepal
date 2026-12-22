@@ -41,9 +41,13 @@ async function requestJson(path, options) {
   return response.json()
 }
 
+function postJson(path, payload) {
+  return requestJson(path, { method: 'POST', body: JSON.stringify(payload) })
+}
+
 /** POST /api/ahp/compute -- see backend/app/ahp/models.py for the exact shape. */
 export function computeAHP(payload) {
-  return requestJson('/api/ahp/compute', { method: 'POST', body: JSON.stringify(payload) })
+  return postJson('/api/ahp/compute', payload)
 }
 
 /**
@@ -74,21 +78,16 @@ export function getDistrictAOI(pcode) {
   return requestJson(`/api/districts/${pcode}/aoi`)
 }
 
-/** POST /api/overlay/compute -- see backend/app/overlay/models.py. */
-export function computeOverlay(payload) {
-  return requestJson('/api/overlay/compute', { method: 'POST', body: JSON.stringify(payload) })
-}
-
 /**
- * POST /api/overlay/compute/stream -- same computation as computeOverlay,
+ * POST /api/overlay/compute/stream -- same computation as POST /compute,
  * but consumes real Server-Sent Events as the backend actually does the
  * work (see backend/app/overlay/progress_stream.py's own docstring: this
  * is genuine incremental progress, not a fabricated/animated bar).
  * `onProgress(message)` fires for each progress event; the returned
- * promise resolves with the same result shape computeOverlay's does, or
+ * promise resolves with the computed result, or
  * rejects with an ApiError matching parseErrorDetail's shape (so
  * existing error-rendering code doesn't need to know this used a
- * different transport than computeOverlay).
+ * different transport).
  *
  * No EventSource here: the browser's native SSE client only supports
  * GET with no custom body, and this needs a POST with a JSON payload --
@@ -143,12 +142,12 @@ export async function fetchRiskSurfaceBytes(dataUrl) {
 
 /** POST /api/overlay/criteria/breaks -- equal-interval/quantile/Jenks candidate reclassification breaks for one criterion over one AOI. */
 export function computeCriterionBreaks(payload) {
-  return requestJson('/api/overlay/criteria/breaks', { method: 'POST', body: JSON.stringify(payload) })
+  return postJson('/api/overlay/criteria/breaks', payload)
 }
 
 /** POST /api/overlay/report -- the vulnerability-classification/computation report. See backend/app/overlay/models.py's VulnerabilityReportRequest/Response. */
 export function generateReport(payload) {
-  return requestJson('/api/overlay/report', { method: 'POST', body: JSON.stringify(payload) })
+  return postJson('/api/overlay/report', payload)
 }
 
 /**
@@ -156,12 +155,12 @@ export function generateReport(payload) {
  * the AOI as candidate emergency-shelter sites (safety/accessibility/
  * service-value suitability; see backend/app/overlay/shelters.py's own
  * docstring). Same aoi/criteria/final_weights/complete shape as
- * computeOverlay's own payload, plus the optional shelter-specific
+ * the compute payload, plus the optional shelter-specific
  * knobs; reuses POST /compute's own cache the same way generateReport
  * does.
  */
 export function identifyShelterSites(payload) {
-  return requestJson('/api/overlay/shelters', { method: 'POST', body: JSON.stringify(payload) })
+  return postJson('/api/overlay/shelters', payload)
 }
 
 /** GET /api/overlay/validation-events -- [{key, label}] for every real, satellite-observed flood event a risk surface can be validated against (backend/app/data/validation_extent.py's config.VALIDATION_EVENTS). */
@@ -174,16 +173,16 @@ export function listValidationEvents() {
  * computed risk surface against a real, satellite-observed flood
  * extent (not another model's output -- see backend/app/overlay/
  * validate.py's own docstring). Same aoi/criteria/final_weights/complete
- * shape as computeOverlay's own payload, plus `event`; reuses POST
+ * shape as the compute payload, plus `event`; reuses POST
  * /compute's own cache, so validating an AOI/criteria/weights
- * combination already computed via computeOverlay doesn't recompute the
+ * combination already computed doesn't recompute the
  * risk surface.
  */
 export function validateRiskSurface(payload) {
-  return requestJson('/api/overlay/validate', { method: 'POST', body: JSON.stringify(payload) })
+  return postJson('/api/overlay/validate', payload)
 }
 
-/** GET /api/overlay/validation-events/{event}/extent.geojson -- the named event's real flood-extent polygon, for the map's own toggleable reference overlay (MapView.jsx's ValidationExtentControl) -- display-simplified, never used for the actual validation math itself. */
+/** GET /api/overlay/validation-events/{event}/extent.geojson -- the named event's real flood-extent polygon, for the map's own toggleable reference overlay (MapView.jsx's observed-flood control) -- display-simplified, never used for the actual validation math itself. */
 export function getValidationExtentGeoJSON(event) {
   return requestJson(`/api/overlay/validation-events/${encodeURIComponent(event)}/extent.geojson`)
 }
@@ -195,13 +194,13 @@ export function getValidationExtentGeoJSON(event) {
  * own docstring, and MeteorComparisonPanel.jsx, which is deliberately a
  * separate component/step from ValidationPanel.jsx for the same
  * reason). Same aoi/criteria/final_weights/complete shape as
- * computeOverlay's own payload -- no `event` field, since only one
+ * the compute payload -- no `event` field, since only one
  * METEOR flood_type/return_period is ever locally available at a time
  * (the response's own meteor_flood_type/meteor_return_period say
  * which). Reuses POST /compute's own cache the same way validateRiskSurface does.
  */
 export function compareToMeteor(payload) {
-  return requestJson('/api/overlay/compare-meteor', { method: 'POST', body: JSON.stringify(payload) })
+  return postJson('/api/overlay/compare-meteor', payload)
 }
 
 /** Absolute, downloadable URL for a backend-relative data_url (risk_surface/hazard_classes GeoTIFFs) -- a plain `<a href>` needs the full origin, unlike fetchRiskSurfaceBytes's own internal fetch(). */
@@ -216,13 +215,5 @@ export function absoluteDataUrl(relativeUrl) {
 
 /** Flood susceptibility at one point, in plain language. `lang` is 'en' | 'ne'. */
 export function assessLocation({ lat, lon, lang = 'en' }) {
-  return requestJson('/api/citizen/assess', {
-    method: 'POST',
-    body: JSON.stringify({ lat, lon, lang }),
-  })
-}
-
-/** What Citizen Mode covers and how accurate it measured. */
-export function fetchCitizenCoverage() {
-  return requestJson('/api/citizen/coverage')
+  return postJson('/api/citizen/assess', { lat, lon, lang })
 }

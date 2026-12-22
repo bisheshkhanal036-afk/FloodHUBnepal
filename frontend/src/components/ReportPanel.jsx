@@ -10,7 +10,7 @@
 // result, not a new computation of its own.
 import { generateReport } from '../api/client'
 import { CRITERIA_BY_ID } from '../config/criteria'
-import { useAppState } from '../state/AppStateContext'
+import { surfaceRequest, useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 
 /** state.ahpMatrices already has exactly the {items, matrix} shape POST /api/overlay/report's weighting.cluster_comparison/within_cluster_comparisons expects -- built directly from the pairwise-comparison UI, not re-derived here. */
@@ -34,8 +34,7 @@ function basinSupportStatus(state) {
 
 export default function ReportPanel() {
   const { state, dispatch } = useAppState()
-  const { criteriaUsed, weightsUsed } = state.overlay
-  if (state.overlay.status !== 'loaded' || !criteriaUsed || !weightsUsed) return null
+  if (state.overlay.status !== 'loaded') return null
 
   const { status, result, error } = state.report
 
@@ -48,29 +47,15 @@ export default function ReportPanel() {
     if (status === 'loading') return
     dispatch({ type: 'REPORT_LOADING' })
     try {
+      const request = surfaceRequest(state)
       const payload = {
-        aoi: { bbox: state.aoi.bbox, polygon: state.aoi.polygon || null },
-        criteria: criteriaUsed.map((c) => ({
-          id: c.id,
-          source: c.source,
-          reclassification_rules: c.reclassification_rules,
-          name: CRITERIA_BY_ID[c.id]?.label,
-          // Carried over from the exact snapshot ComputePanel submitted --
-          // drainage_density/hand's shared stream-network override, when
-          // set, so the report's own risk-surface computation (reusing
-          // POST /compute's cache by identical inputs) actually hits that
-          // cache instead of silently falling back to the default
-          // threshold and computing something different.
-          stream_threshold_cells: c.stream_threshold_cells,
-        })),
-        final_weights: weightsUsed,
-        complete: true,
+        ...request,
+        criteria: request.criteria.map((c) => ({ ...c, name: CRITERIA_BY_ID[c.id].label })),
         weighting: buildWeightingPayload(state),
         hybas_id: state.aoi.source === 'basin' ? state.aoi.basinId : null,
         support_status: basinSupportStatus(state),
       }
-      const reportResult = await generateReport(payload)
-      dispatch({ type: 'REPORT_LOADED', result: reportResult })
+      dispatch({ type: 'REPORT_LOADED', result: await generateReport(payload) })
     } catch (err) {
       dispatch({ type: 'REPORT_ERROR', error: err })
     }

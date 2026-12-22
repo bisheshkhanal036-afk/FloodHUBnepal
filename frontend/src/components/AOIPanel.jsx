@@ -14,25 +14,29 @@ import { AREA_CAP_KM2, approxPolygonAreaKm2, pointsToBbox } from '../lib/geo'
 import { SUPPORT_STATUS_COLORS, SUPPORT_STATUS_LABELS, DISTRICT_FILL_COLOR } from '../lib/colorRamp'
 import { useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
+import ModeToggle from './ModeToggle'
 
-/** Every [lng, lat] vertex in a Polygon/MultiPolygon's own coordinates, regardless of nesting depth -- for a bbox, where point order/grouping doesn't matter. */
-function collectPoints(coordinates) {
-  const points = []
-  const visit = (coords) => {
-    if (typeof coords[0] === 'number') points.push(coords)
-    else coords.forEach(visit)
-  }
-  visit(coordinates)
-  return points
-}
+const AOI_MODES = [
+  ['draw', 'Draw area'],
+  ['basin', 'Select basin'],
+  ['district', 'Select district'],
+]
+const DRAW_SHAPES = [
+  ['rectangle', 'Rectangle'],
+  ['polygon', 'Polygon'],
+]
+const BASIN_LEVELS = [
+  [8, 'Level 8 (coarser)'],
+  [9, 'Level 9 (finer)'],
+]
+
+/** Every [lng, lat] vertex in a Polygon's or MultiPolygon's coordinates, for its bounding box. */
+const collectPoints = (geometry) => geometry.coordinates.flat(geometry.type === 'Polygon' ? 1 : 2)
 
 /** Sum of each polygon part's own exterior-ring area -- unlike collectPoints, area genuinely needs each ring kept separate and in order (the shoelace formula), not one flattened bag of points. */
 function polygonAreaKm2(geometry) {
-  if (geometry.type === 'Polygon') return approxPolygonAreaKm2(geometry.coordinates[0])
-  if (geometry.type === 'MultiPolygon') {
-    return geometry.coordinates.reduce((sum, poly) => sum + approxPolygonAreaKm2(poly[0]), 0)
-  }
-  return 0
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+  return polygons.reduce((sum, rings) => sum + approxPolygonAreaKm2(rings[0]), 0)
 }
 
 /**
@@ -96,7 +100,7 @@ export default function AOIPanel() {
         setImportStatus('idle')
         return
       }
-      dispatch({ type: 'SET_AOI', aoi: { bbox: pointsToBbox(collectPoints(geometry.coordinates)), polygon: geometry, source: 'upload' } })
+      dispatch({ type: 'SET_AOI', aoi: { bbox: pointsToBbox(collectPoints(geometry)), polygon: geometry, source: 'upload' } })
       setImportStatus('idle')
     } catch (err) {
       setImportError(err)
@@ -132,48 +136,21 @@ export default function AOIPanel() {
 
   return (
     <div className="aoi-panel">
-      <div className="mode-toggle mode-toggle--triple">
-        <button
-          type="button"
-          className={`mode-toggle__button ${state.aoiMode === 'draw' ? 'mode-toggle__button--active' : ''}`}
-          onClick={() => dispatch({ type: 'SET_AOI_MODE', mode: 'draw' })}
-        >
-          Draw area
-        </button>
-        <button
-          type="button"
-          className={`mode-toggle__button ${state.aoiMode === 'basin' ? 'mode-toggle__button--active' : ''}`}
-          onClick={() => dispatch({ type: 'SET_AOI_MODE', mode: 'basin' })}
-        >
-          Select basin
-        </button>
-        <button
-          type="button"
-          className={`mode-toggle__button ${state.aoiMode === 'district' ? 'mode-toggle__button--active' : ''}`}
-          onClick={() => dispatch({ type: 'SET_AOI_MODE', mode: 'district' })}
-        >
-          Select district
-        </button>
-      </div>
+      <ModeToggle
+        className="mode-toggle--triple"
+        options={AOI_MODES}
+        value={state.aoiMode}
+        onChange={(mode) => dispatch({ type: 'SET_AOI_MODE', mode })}
+      />
 
       {state.aoiMode === 'draw' && (
         <>
-          <div className="mode-toggle mode-toggle--sub">
-            <button
-              type="button"
-              className={`mode-toggle__button ${state.drawShape === 'rectangle' ? 'mode-toggle__button--active' : ''}`}
-              onClick={() => state.drawShape !== 'rectangle' && dispatch({ type: 'SET_DRAW_SHAPE', shape: 'rectangle' })}
-            >
-              Rectangle
-            </button>
-            <button
-              type="button"
-              className={`mode-toggle__button ${state.drawShape === 'polygon' ? 'mode-toggle__button--active' : ''}`}
-              onClick={() => state.drawShape !== 'polygon' && dispatch({ type: 'SET_DRAW_SHAPE', shape: 'polygon' })}
-            >
-              Polygon
-            </button>
-          </div>
+          <ModeToggle
+            className="mode-toggle--sub"
+            options={DRAW_SHAPES}
+            value={state.drawShape}
+            onChange={(shape) => dispatch({ type: 'SET_DRAW_SHAPE', shape })}
+          />
           {state.drawShape === 'rectangle' ? (
             <p className="panel__hint">Click and drag on the map to draw a rectangular area (max {AREA_CAP_KM2} km²).</p>
           ) : (
@@ -195,22 +172,12 @@ export default function AOIPanel() {
       )}
       {state.aoiMode === 'basin' && (
         <>
-          <div className="mode-toggle mode-toggle--sub">
-            <button
-              type="button"
-              className={`mode-toggle__button ${state.basinLevel === 8 ? 'mode-toggle__button--active' : ''}`}
-              onClick={() => state.basinLevel !== 8 && dispatch({ type: 'SET_BASIN_LEVEL', level: 8 })}
-            >
-              Level 8 (coarser)
-            </button>
-            <button
-              type="button"
-              className={`mode-toggle__button ${state.basinLevel === 9 ? 'mode-toggle__button--active' : ''}`}
-              onClick={() => state.basinLevel !== 9 && dispatch({ type: 'SET_BASIN_LEVEL', level: 9 })}
-            >
-              Level 9 (finer)
-            </button>
-          </div>
+          <ModeToggle
+            className="mode-toggle--sub"
+            options={BASIN_LEVELS}
+            value={state.basinLevel}
+            onChange={(level) => dispatch({ type: 'SET_BASIN_LEVEL', level })}
+          />
           {state.basins.status === 'loading' && <p className="panel__hint">Loading basins…</p>}
           {state.basins.status === 'error' && (
             <ErrorNotice error={state.basins.error} fallback="Could not load basins." onRetry={loadBasins} />

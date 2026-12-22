@@ -14,11 +14,21 @@ import {
   STREAM_THRESHOLD_SOURCE_IDS,
   criteriaByCluster,
 } from '../config/criteria'
-import { identityMatrix, resizeMatrix } from '../lib/ahpMatrix'
-import { defaultClassificationEntry } from '../lib/classification'
+import { equalMatrix, resizeMatrix } from '../lib/ahpMatrix'
+import { IDLE_BREAKS, defaultClassificationEntry } from '../lib/classification'
 import { DEFAULT_RISK_COLOR_SCHEME } from '../lib/colorRamp'
 
 const AppStateContext = createContext(null)
+
+// The states of anything fetched from the backend.
+const IDLE = { status: 'idle', result: null, error: null }
+const LOADING = { ...IDLE, status: 'loading' }
+const loaded = (result) => ({ status: 'loaded', result, error: null })
+const failed = (error) => ({ status: 'error', result: null, error })
+
+const IDLE_OVERLAY = { ...IDLE, criteriaUsed: null, weightsUsed: null, progressLog: [] }
+
+const equalClusterMatrix = () => ({ items: CANONICAL_CLUSTERS, matrix: equalMatrix(CANONICAL_CLUSTERS.length) })
 
 const THEME_STORAGE_KEY = 'flood-risk-theme'
 
@@ -65,7 +75,7 @@ function loadPersistedFlowState() {
     const raw = localStorage.getItem(FLOW_STORAGE_KEY)
     if (!raw) return {}
     const parsed = JSON.parse(raw)
-    return parsed && typeof parsed === 'object' ? parsed : {}
+    return isObject(parsed) ? parsed : {}
   } catch {
     // Missing, corrupt, or localStorage unavailable (private browsing,
     // quota, a stale shape from a previous incompatible version) -- any
@@ -86,19 +96,19 @@ function loadPersistedFlowState() {
 function applyPersistedFlowState(defaults, persisted) {
   const next = { ...defaults }
   const validCriterionIds = new Set(CRITERIA.map((c) => c.id))
+  const keepEnabled = (byId) =>
+    Object.fromEntries(Object.entries(byId).filter(([id]) => validCriterionIds.has(id) && next.criteriaEnabled[id]))
 
-  if (persisted.aoiMode === 'draw' || persisted.aoiMode === 'basin' || persisted.aoiMode === 'district') {
-    next.aoiMode = persisted.aoiMode
-  }
+  if (['draw', 'basin', 'district'].includes(persisted.aoiMode)) next.aoiMode = persisted.aoiMode
   if (persisted.drawShape === 'rectangle' || persisted.drawShape === 'polygon') next.drawShape = persisted.drawShape
-  if (persisted.aoi && typeof persisted.aoi === 'object' && Array.isArray(persisted.aoi.bbox)) {
+  if (isObject(persisted.aoi) && Array.isArray(persisted.aoi.bbox)) {
     next.aoi = persisted.aoi
   }
   if (persisted.basinLevel === 8 || persisted.basinLevel === 9) next.basinLevel = persisted.basinLevel
   if (Number.isFinite(persisted.streamThresholdCells)) next.streamThresholdCells = persisted.streamThresholdCells
   if (['equal', 'ahp', 'manual'].includes(persisted.weightMode)) next.weightMode = persisted.weightMode
 
-  if (persisted.criteriaEnabled && typeof persisted.criteriaEnabled === 'object') {
+  if (isObject(persisted.criteriaEnabled)) {
     next.criteriaEnabled = {
       ...next.criteriaEnabled,
       ...Object.fromEntries(Object.entries(persisted.criteriaEnabled).filter(([id]) => validCriterionIds.has(id))),
@@ -108,19 +118,14 @@ function applyPersistedFlowState(defaults, persisted) {
   // only for a criterion that's both a real, current id AND actually
   // enabled after the restore above, so a stale entry for an
   // unchecked/removed criterion can never linger in state.
-  if (persisted.classification && typeof persisted.classification === 'object') {
-    next.classification = Object.fromEntries(
-      Object.entries(persisted.classification).filter(([id]) => validCriterionIds.has(id) && next.criteriaEnabled[id])
-    )
+  if (isObject(persisted.classification)) {
+    next.classification = keepEnabled(persisted.classification)
   }
-  if (persisted.manualWeights && typeof persisted.manualWeights === 'object') {
-    next.manualWeights = Object.fromEntries(
-      Object.entries(persisted.manualWeights).filter(([id]) => validCriterionIds.has(id) && next.criteriaEnabled[id])
-    )
+  if (isObject(persisted.manualWeights)) {
+    next.manualWeights = keepEnabled(persisted.manualWeights)
   }
   if (
-    persisted.ahpMatrices &&
-    typeof persisted.ahpMatrices === 'object' &&
+    isObject(persisted.ahpMatrices) &&
     persisted.ahpMatrices.cluster &&
     persisted.ahpMatrices.withinCluster
   ) {
@@ -153,25 +158,8 @@ function initialState() {
     basemapStyle: theme === 'dark' ? 'dark' : 'street',
     basemapVisible: true,
 
-    // METEOR Project's live Nepal flood hazard reference overlay (WMTS
-    // tiles, see components/MapView.jsx's MeteorFloodControl/
-    // meteorFloodTiles) -- an independent map layer, not the same thing
-    // as the flood_hazard_meteor *criterion* (overlay/sources.py), which
-    // reads the same organization's downloadable numeric GeoTIFFs
-    // instead. Off by default (an opt-in reference layer, not part of
-    // the base map) and always available regardless of whether that
-    // criterion is checked -- a standalone reference, not gated on
-    // current input selections. Fixed to Fluvial Defended, 1-in-100y --
-    // no longer user-selectable (MeteorFloodControl no longer offers a
-    // type/return-period picker at all), matching
-    // backend/app/data/config.py's own METEOR_FLOOD_TYPE/
-    // METEOR_FLOOD_RETURN_PERIOD defaults for the criterion, so the
-    // overlay and the criterion (when checked) always agree on which
-    // METEOR flavor they're each showing. Still read (not written) by
-    // MeteorFloodLegend.jsx and MapView.jsx's own tile-URL builder.
+    // METEOR reference overlay, off by default; separate from the flood_hazard_meteor criterion.
     meteorFloodVisible: false,
-    meteorFloodType: 'fd', // 'fd' | 'fu' | 'p' -- Fluvial Defended | Fluvial Undefended | Pluvial
-    meteorFloodReturnPeriod: 100, // years
 
     aoiMode: 'draw', // 'draw' | 'basin' | 'district'
     // Only meaningful while aoiMode === 'draw' -- 'rectangle' (the
@@ -228,10 +216,10 @@ function initialState() {
 
     weightMode: 'equal', // 'equal' | 'ahp' | 'manual'
     ahpMatrices: {
-      cluster: { items: CANONICAL_CLUSTERS, matrix: identityMatrix(CANONICAL_CLUSTERS.length) },
+      cluster: equalClusterMatrix(),
       withinCluster: {}, // { [clusterName]: { items: [criterionId, ...], matrix } }, only for clusters with >=1 checked criterion
     },
-    ahp: { status: 'idle', result: null, error: null },
+    ahp: IDLE,
 
     // Raw (not-yet-normalized) typed values for 'manual' mode, one per
     // currently-selected criterion -- see useFinalWeights for how these
@@ -249,7 +237,7 @@ function initialState() {
     // reset rather than a partial one).
     classification: {},
 
-    overlay: { status: 'idle', result: null, error: null, criteriaUsed: null, weightsUsed: null, progressLog: [] },
+    overlay: IDLE_OVERLAY,
 
     // Independent of `overlay` itself -- purely how the already-computed
     // risk surface is displayed, not part of the compute result. Reused
@@ -267,7 +255,7 @@ function initialState() {
     // folded into `overlay`. Reset whenever a new compute starts
     // (OVERLAY_LOADING) -- any existing report describes a result that's
     // about to be superseded, so it can't stay displayed as current.
-    report: { status: 'idle', result: null, error: null },
+    report: IDLE,
 
     // Shelter-site identification (POST /api/overlay/shelters) -- ranks
     // real OSM buildings in the AOI as candidate emergency-shelter sites
@@ -275,7 +263,7 @@ function initialState() {
     // overlay/shelters.py). Same shape/reset trigger as `report` above:
     // a separate, optional follow-up to a successful compute, reset on
     // OVERLAY_LOADING since it describes a result about to be superseded.
-    shelters: { status: 'idle', result: null, error: null },
+    shelters: IDLE,
     // Whether the ranked candidates are shown as markers on the map --
     // opt-in like buildingsLayerVisible below, off by default, reset on
     // OVERLAY_LOADING alongside `shelters` itself.
@@ -320,7 +308,7 @@ function initialState() {
     // optional follow-up to a successful compute, reset on
     // OVERLAY_LOADING since it describes a result about to be
     // superseded.
-    validation: { status: 'idle', result: null, error: null },
+    validation: IDLE,
     // GET /api/overlay/validation-events's own fetch lifecycle --
     // independent of `validation` itself (the list of what's available
     // to validate against, not a validation result), fetched once and
@@ -332,14 +320,14 @@ function initialState() {
     // agreement with another model's own output, not real-world
     // accuracy (see backend/app/overlay/meteor_comparison.py's own
     // docstring). Same shape/reset trigger as `validation`.
-    meteorComparison: { status: 'idle', result: null, error: null },
+    meteorComparison: IDLE,
     // Which event's key (from validationEvents.list) the picker is
     // currently set to -- persists across computes/resets, same
     // reasoning riskColorScheme above already documents (a user's
     // choice here almost certainly should stick, not silently revert).
     // Shared by both ValidationPanel's own event dropdown AND
-    // MapView.jsx's ValidationExtentControl (the map-corner overlay
-    // toggle, same UI slot MeteorFloodControl already occupies) -- one
+    // MapView.jsx's event picker (the map-corner overlay
+    // toggle, same UI slot the METEOR control already occupies) -- one
     // selection drives both, so picking an event to validate against
     // and picking which event's real extent to see on the map are
     // never allowed to silently disagree.
@@ -394,6 +382,26 @@ function resetClassificationForCheckedCriteria(criteriaEnabled) {
   )
 }
 
+const isObject = (value) => value !== null && typeof value === 'object'
+
+/** Changes one criterion's classification entry; `change` receives the current entry. */
+function updateClassification(state, id, change) {
+  const entry = state.classification[id]
+  return { ...state, classification: { ...state.classification, [id]: { ...entry, ...change(entry) } } }
+}
+
+/** Everything that follows from a change in which criteria are checked. */
+function withCriteria(state, criteriaEnabled, classification) {
+  return {
+    ...state,
+    criteriaEnabled,
+    classification,
+    ahpMatrices: resyncWithinClusterMatrices(state.ahpMatrices, criteriaEnabled),
+    manualWeights: resyncManualWeights(state.manualWeights, criteriaEnabled),
+    overlay: IDLE_OVERLAY,
+  }
+}
+
 function reducer(state, action) {
   switch (action.type) {
     case 'SET_THEME': {
@@ -435,7 +443,7 @@ function reducer(state, action) {
         aoi: action.aoi,
         areaWarning: null,
         classification: resetClassificationForCheckedCriteria(state.criteriaEnabled),
-        overlay: { status: 'idle', result: null, error: null, criteriaUsed: null, weightsUsed: null, progressLog: [] },
+        overlay: IDLE_OVERLAY,
       }
 
     case 'CLEAR_AOI':
@@ -445,7 +453,7 @@ function reducer(state, action) {
         selectedBasinId: null,
         selectedDistrictPcode: null,
         classification: {},
-        overlay: { status: 'idle', result: null, error: null, criteriaUsed: null, weightsUsed: null, progressLog: [] },
+        overlay: IDLE_OVERLAY,
       }
 
     case 'SET_AREA_WARNING':
@@ -502,7 +510,7 @@ function reducer(state, action) {
         if (!classification[id]) continue
         classification[id] = {
           ...classification[id],
-          fetch: { status: 'idle', min: null, max: null, equal_interval: null, quantile: null, jenks: null, error: null },
+          fetch: IDLE_BREAKS,
         }
       }
       return { ...state, streamThresholdCells: action.cells, classification }
@@ -520,12 +528,7 @@ function reducer(state, action) {
       }
 
       return {
-        ...state,
-        criteriaEnabled,
-        ahpMatrices: resyncWithinClusterMatrices(state.ahpMatrices, criteriaEnabled),
-        manualWeights: resyncManualWeights(state.manualWeights, criteriaEnabled),
-        classification,
-        overlay: { status: 'idle', result: null, error: null, criteriaUsed: null, weightsUsed: null, progressLog: [] },
+        ...withCriteria(state, criteriaEnabled, classification),
         dataGapNotice: nowChecked && DATA_GAP_CRITERIA.includes(action.id) ? [action.id] : state.dataGapNotice,
       }
     }
@@ -539,17 +542,7 @@ function reducer(state, action) {
       }
 
       return {
-        ...state,
-        criteriaEnabled,
-        ahpMatrices: resyncWithinClusterMatrices(state.ahpMatrices, criteriaEnabled),
-        manualWeights: resyncManualWeights(state.manualWeights, criteriaEnabled),
-        classification,
-        overlay: { status: 'idle', result: null, error: null, criteriaUsed: null, weightsUsed: null, progressLog: [] },
-        // Selecting all always includes hand/soil_infiltration, so always
-        // (re-)show both their disclaimers together -- simpler and more
-        // honest than only showing whichever happened not to be checked
-        // already, and a deliberate bulk action is a reasonable moment to
-        // reinforce both caveats at once.
+        ...withCriteria(state, criteriaEnabled, classification),
         dataGapNotice: DATA_GAP_CRITERIA,
       }
     }
@@ -558,81 +551,41 @@ function reducer(state, action) {
       return { ...state, dataGapNotice: null }
 
     case 'SET_CLASSIFICATION_METHOD':
-      return {
-        ...state,
-        classification: {
-          ...state.classification,
-          [action.id]: { ...state.classification[action.id], method: action.method },
-        },
-      }
+      return updateClassification(state, action.id, () => ({ method: action.method }))
 
     case 'SET_CLASSIFICATION_BREAKS':
-      return {
-        ...state,
-        classification: {
-          ...state.classification,
-          [action.id]: { ...state.classification[action.id], breaks: action.breaks },
-        },
-      }
+      return updateClassification(state, action.id, () => ({ breaks: action.breaks }))
 
     case 'SET_CLASSIFICATION_CODE_CLASS':
-      return {
-        ...state,
-        classification: {
-          ...state.classification,
-          [action.id]: {
-            ...state.classification[action.id],
-            riskClassByCode: { ...state.classification[action.id].riskClassByCode, [action.code]: action.riskClass },
-          },
-        },
-      }
+      return updateClassification(state, action.id, (entry) => ({
+        riskClassByCode: { ...entry.riskClassByCode, [action.code]: action.riskClass },
+      }))
 
     case 'CLASSIFICATION_BREAKS_LOADING':
-      return {
-        ...state,
-        classification: {
-          ...state.classification,
-          [action.id]: {
-            ...state.classification[action.id],
-            fetch: { ...state.classification[action.id].fetch, status: 'loading', error: null },
-          },
-        },
-      }
+      return updateClassification(state, action.id, (entry) => ({
+        fetch: { ...entry.fetch, status: 'loading', error: null },
+      }))
 
     case 'CLASSIFICATION_BREAKS_LOADED':
-      return {
-        ...state,
-        classification: {
-          ...state.classification,
-          [action.id]: {
-            ...state.classification[action.id],
-            fetch: { status: 'loaded', error: null, ...action.data },
-          },
-        },
-      }
+      return updateClassification(state, action.id, () => ({
+        fetch: { status: 'loaded', error: null, ...action.data },
+      }))
 
     case 'CLASSIFICATION_BREAKS_ERROR':
-      return {
-        ...state,
-        classification: {
-          ...state.classification,
-          [action.id]: {
-            ...state.classification[action.id],
-            fetch: { ...state.classification[action.id].fetch, status: 'error', error: action.error },
-          },
-        },
-      }
+      return updateClassification(state, action.id, (entry) => ({
+        fetch: { ...entry.fetch, status: 'error', error: action.error },
+      }))
 
     case 'SET_WEIGHT_MODE':
       return action.mode === 'equal'
         ? {
             ...state,
             weightMode: 'equal',
-            ahpMatrices: {
-              cluster: { items: CANONICAL_CLUSTERS, matrix: identityMatrix(CANONICAL_CLUSTERS.length) },
-              withinCluster: resyncWithinClusterMatrices({ withinCluster: {} }, state.criteriaEnabled).withinCluster,
-            },
-            ahp: { status: 'idle', result: null, error: null },
+            ahpMatrices: resyncWithinClusterMatrices(
+              { cluster: equalClusterMatrix(), withinCluster: {} },
+              state.criteriaEnabled
+            ),
+            ahp: IDLE,
             manualWeights: resyncManualWeights({}, state.criteriaEnabled),
           }
         : { ...state, weightMode: action.mode }
@@ -661,21 +614,21 @@ function reducer(state, action) {
     case 'AHP_LOADING':
       return { ...state, ahp: { status: 'loading', result: state.ahp.result, error: null } }
     case 'AHP_LOADED':
-      return { ...state, ahp: { status: 'loaded', result: action.result, error: null } }
+      return { ...state, ahp: loaded(action.result) }
     case 'AHP_ERROR':
-      return { ...state, ahp: { status: 'error', result: null, error: action.error } }
+      return { ...state, ahp: failed(action.error) }
 
     case 'OVERLAY_LOADING':
       return {
         ...state,
-        overlay: { status: 'loading', result: null, error: null, criteriaUsed: null, weightsUsed: null, progressLog: [] },
-        report: { status: 'idle', result: null, error: null },
+        overlay: { ...IDLE_OVERLAY, status: 'loading' },
+        report: IDLE,
         reportOverlayVisible: false,
         buildingsLayerVisible: false,
-        shelters: { status: 'idle', result: null, error: null },
+        shelters: IDLE,
         sheltersLayerVisible: false,
-        validation: { status: 'idle', result: null, error: null },
-        meteorComparison: { status: 'idle', result: null, error: null },
+        validation: IDLE,
+        meteorComparison: IDLE,
       }
     // Real, backend-sent progress messages (POST /api/overlay/compute/
     // stream -- see api/client.js's computeOverlayStream and backend/
@@ -686,55 +639,35 @@ function reducer(state, action) {
     // visible -- only OVERLAY_LOADING resets it, for the next compute.
     case 'OVERLAY_PROGRESS':
       return { ...state, overlay: { ...state.overlay, progressLog: [...state.overlay.progressLog, action.message] } }
-    case 'OVERLAY_LOADED':
-      // criteriaUsed/weightsUsed are a snapshot of exactly what was sent
-      // to POST /api/overlay/compute for *this* result (ComputePanel
-      // passes them through) -- read back by ResultPanel to show how
-      // each raster was actually reclassified, so that display can never
-      // drift out of sync with the live criteria/weighting panels if the
-      // user changes a checkbox after computing but before recomputing.
-      return {
-        ...state,
-        overlay: {
-          status: 'loaded',
-          result: action.result,
-          error: null,
-          criteriaUsed: action.criteriaUsed,
-          weightsUsed: action.weightsUsed,
-          progressLog: state.overlay.progressLog,
-        },
-      }
+    case 'OVERLAY_LOADED': {
+      const { result, criteriaUsed, weightsUsed } = action
+      return { ...state, overlay: { ...state.overlay, ...loaded(result), criteriaUsed, weightsUsed } }
+    }
     case 'OVERLAY_ERROR':
-      return {
-        ...state,
-        overlay: {
-          status: 'error', result: null, error: action.error, criteriaUsed: null, weightsUsed: null,
-          progressLog: state.overlay.progressLog,
-        },
-      }
+      return { ...state, overlay: { ...IDLE_OVERLAY, ...failed(action.error), progressLog: state.overlay.progressLog } }
 
     case 'REPORT_LOADING':
-      return { ...state, report: { status: 'loading', result: null, error: null } }
+      return { ...state, report: LOADING }
     case 'REPORT_LOADED':
       // Auto-show the overlay -- a freshly generated report should be
       // immediately visible, not require a second click to reveal.
-      return { ...state, report: { status: 'loaded', result: action.result, error: null }, reportOverlayVisible: true }
+      return { ...state, report: loaded(action.result), reportOverlayVisible: true }
     case 'REPORT_ERROR':
-      return { ...state, report: { status: 'error', result: null, error: action.error } }
+      return { ...state, report: failed(action.error) }
 
     case 'TOGGLE_REPORT_OVERLAY':
       return { ...state, reportOverlayVisible: !state.reportOverlayVisible }
 
     case 'SHELTERS_LOADING':
-      return { ...state, shelters: { status: 'loading', result: null, error: null } }
+      return { ...state, shelters: LOADING }
     case 'SHELTERS_LOADED':
       // Auto-show the map layer on a freshly identified set of
       // candidates, same reasoning REPORT_LOADED already documents for
       // reportOverlayVisible -- a result you just asked for should be
       // immediately visible, not require a second click.
-      return { ...state, shelters: { status: 'loaded', result: action.result, error: null }, sheltersLayerVisible: true }
+      return { ...state, shelters: loaded(action.result), sheltersLayerVisible: true }
     case 'SHELTERS_ERROR':
-      return { ...state, shelters: { status: 'error', result: null, error: action.error } }
+      return { ...state, shelters: failed(action.error) }
     case 'TOGGLE_SHELTERS_LAYER':
       return { ...state, sheltersLayerVisible: !state.sheltersLayerVisible }
 
@@ -746,9 +679,7 @@ function reducer(state, action) {
     case 'VALIDATION_EVENTS_LOADED':
       // Auto-select the first event if nothing's picked yet -- so the
       // picker (and the "Validate" button it gates) is immediately
-      // usable without an extra click, the same reasoning
-      // BasemapControl's own select defaults to state.basemapStyle
-      // rather than requiring an explicit first choice.
+      // usable without an extra click.
       return {
         ...state,
         validationEvents: { status: 'loaded', list: action.events, error: null },
@@ -764,18 +695,18 @@ function reducer(state, action) {
       return { ...state, validationExtentVisible: !state.validationExtentVisible }
 
     case 'VALIDATION_LOADING':
-      return { ...state, validation: { status: 'loading', result: null, error: null } }
+      return { ...state, validation: LOADING }
     case 'VALIDATION_LOADED':
-      return { ...state, validation: { status: 'loaded', result: action.result, error: null } }
+      return { ...state, validation: loaded(action.result) }
     case 'VALIDATION_ERROR':
-      return { ...state, validation: { status: 'error', result: null, error: action.error } }
+      return { ...state, validation: failed(action.error) }
 
     case 'METEOR_COMPARISON_LOADING':
-      return { ...state, meteorComparison: { status: 'loading', result: null, error: null } }
+      return { ...state, meteorComparison: LOADING }
     case 'METEOR_COMPARISON_LOADED':
-      return { ...state, meteorComparison: { status: 'loaded', result: action.result, error: null } }
+      return { ...state, meteorComparison: loaded(action.result) }
     case 'METEOR_COMPARISON_ERROR':
-      return { ...state, meteorComparison: { status: 'error', result: null, error: action.error } }
+      return { ...state, meteorComparison: failed(action.error) }
 
     default:
       return state
@@ -830,6 +761,16 @@ export function useAppState() {
   const ctx = useContext(AppStateContext)
   if (!ctx) throw new Error('useAppState must be used within an AppStateProvider')
   return ctx
+}
+
+/** The computed surface's own inputs, as every follow-up request (report, shelters, validation) sends them. */
+export function surfaceRequest({ aoi, overlay }) {
+  return {
+    aoi: { bbox: aoi.bbox, polygon: aoi.polygon || null },
+    criteria: overlay.criteriaUsed,
+    final_weights: overlay.weightsUsed,
+    complete: true,
+  }
 }
 
 /** Criterion ids currently checked, in CRITERIA's own stable order. */

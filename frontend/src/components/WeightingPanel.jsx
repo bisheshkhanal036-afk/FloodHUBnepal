@@ -12,11 +12,12 @@ import { isDefaultMatrix } from '../lib/ahpMatrix'
 import { useAppState, useFinalWeights, useSelectedCriteriaIds } from '../state/AppStateContext'
 import AHPPanel from './AHPPanel'
 import ManualWeightsPanel from './ManualWeightsPanel'
+import ModeToggle from './ModeToggle'
 
 const MODES = [
-  { id: 'equal', label: 'Use equal weights' },
-  { id: 'ahp', label: 'Customize weights with AHP' },
-  { id: 'manual', label: 'Type weights' },
+  ['equal', 'Use equal weights'],
+  ['ahp', 'Customize weights with AHP'],
+  ['manual', 'Type weights'],
 ]
 
 function hasAhpWork(ahpMatrices) {
@@ -39,7 +40,6 @@ export default function WeightingPanel() {
   }
 
   function switchTo(mode) {
-    if (mode === state.weightMode) return
     if (mode === 'equal') {
       const wouldDiscard =
         (state.weightMode === 'ahp' && hasAhpWork(state.ahpMatrices)) ||
@@ -54,18 +54,7 @@ export default function WeightingPanel() {
 
   return (
     <div className="weighting-panel">
-      <div className="mode-toggle mode-toggle--triple">
-        {MODES.map((m) => (
-          <button
-            key={m.id}
-            type="button"
-            className={`mode-toggle__button ${state.weightMode === m.id ? 'mode-toggle__button--active' : ''}`}
-            onClick={() => switchTo(m.id)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
+      <ModeToggle className="mode-toggle--triple" options={MODES} value={state.weightMode} onChange={switchTo} />
 
       {state.weightMode === 'equal' && finalWeights && (
         <ul className="weights-list">

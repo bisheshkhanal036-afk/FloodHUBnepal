@@ -10,7 +10,7 @@
 // report with many criteria shouldn't decode rasters nobody looks at.
 import { useEffect, useState } from 'react'
 import { absoluteDataUrl } from '../api/client'
-import { riskValueToCssColor, riskValueToRgb } from '../lib/colorRamp'
+import { hazardClassColor, riskValueToRgb } from '../lib/colorRamp'
 import { decodeGeoTiffToDataUrl } from '../lib/rasterPreview'
 import ErrorNotice from './ErrorNotice'
 
@@ -79,7 +79,7 @@ export default function CriterionSnapshot({ dataUrl }) {
           <ul className="legend legend--inline criterion-snapshot__legend">
             {RISK_CLASSES.map((riskClass) => (
               <li key={riskClass}>
-                <span className="legend__swatch" style={{ background: riskValueToCssColor((riskClass - 1) / 4) }} />
+                <span className="legend__swatch" style={{ background: hazardClassColor(riskClass) }} />
                 {riskClass}
               </li>
             ))}

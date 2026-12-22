@@ -12,8 +12,6 @@ import { useAhpAutoCompute } from '../state/useAhpAutoCompute'
 import ErrorNotice from './ErrorNotice'
 import PairwiseMatrixEditor from './PairwiseMatrixEditor'
 
-const CLUSTER_LABELS = Object.fromEntries(CANONICAL_CLUSTERS.map((c) => [c, c]))
-
 function ConsistencyBadge({ consistencyRatio, consistent }) {
   return (
     <span className={`cr-badge ${consistent ? 'cr-badge--ok' : 'cr-badge--bad'}`}>
@@ -60,7 +58,7 @@ export default function AHPPanel() {
         <p className="ahp-section__hint">How important is each hazard dimension, relative to the others?</p>
         <PairwiseMatrixEditor
           items={ahpMatrices.cluster.items}
-          labels={CLUSTER_LABELS}
+          labels={{}}
           matrix={ahpMatrices.cluster.matrix}
           onChange={(matrix) => dispatch({ type: 'SET_CLUSTER_PAIRWISE', matrix })}
         />
@@ -69,7 +67,7 @@ export default function AHPPanel() {
         )}
         {clusterResult && <ConsistencyBadge consistencyRatio={clusterResult.consistency_ratio} consistent={clusterResult.consistent} />}
         {clusterResult && (
-          <WeightsList items={clusterResult.items} labels={CLUSTER_LABELS} weights={clusterResult.eigenvector_weights} />
+          <WeightsList items={clusterResult.items} labels={{}} weights={clusterResult.eigenvector_weights} />
         )}
       </div>
 

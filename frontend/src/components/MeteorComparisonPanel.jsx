@@ -12,7 +12,8 @@ import { useState } from 'react'
 import { compareToMeteor } from '../api/client'
 import { aucQuality } from '../lib/aucQuality'
 import { formatFraction } from '../lib/formatFraction'
-import { useAppState } from '../state/AppStateContext'
+import { surfaceRequest, useAppState } from '../state/AppStateContext'
+import AttributionList from './AttributionList'
 import ErrorNotice from './ErrorNotice'
 import FrequencyRatioChart from './FrequencyRatioChart'
 import SuccessRateChart from './SuccessRateChart'
@@ -35,10 +36,9 @@ function formatReturnPeriod(period) {
 
 export default function MeteorComparisonPanel() {
   const { state, dispatch } = useAppState()
-  const { criteriaUsed, weightsUsed } = state.overlay
   const [expanded, setExpanded] = useState(false)
 
-  if (state.overlay.status !== 'loaded' || !criteriaUsed || !weightsUsed) return null
+  if (state.overlay.status !== 'loaded') return null
 
   const { status, result, error } = state.meteorComparison
 
@@ -48,14 +48,7 @@ export default function MeteorComparisonPanel() {
     if (status === 'loading') return
     dispatch({ type: 'METEOR_COMPARISON_LOADING' })
     try {
-      const payload = {
-        aoi: { bbox: state.aoi.bbox, polygon: state.aoi.polygon || null },
-        criteria: criteriaUsed,
-        final_weights: weightsUsed,
-        complete: true,
-      }
-      const comparisonResult = await compareToMeteor(payload)
-      dispatch({ type: 'METEOR_COMPARISON_LOADED', result: comparisonResult })
+      dispatch({ type: 'METEOR_COMPARISON_LOADED', result: await compareToMeteor(surfaceRequest(state)) })
     } catch (err) {
       dispatch({ type: 'METEOR_COMPARISON_ERROR', error: err })
     }
@@ -102,14 +95,7 @@ export default function MeteorComparisonPanel() {
             {expanded ? 'Hide' : 'Show'} data attribution
           </button>
           {expanded && (
-            <div className="attribution">
-              <h5>Data attribution</h5>
-              <ul>
-                {result.attribution.map((a) => (
-                  <li key={a}>{a}</li>
-                ))}
-              </ul>
-            </div>
+            <AttributionList items={result.attribution} />
           )}
         </div>
       )}

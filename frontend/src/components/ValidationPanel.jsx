@@ -13,14 +13,14 @@ import { useEffect } from 'react'
 import { listValidationEvents, validateRiskSurface } from '../api/client'
 import { aucQuality } from '../lib/aucQuality'
 import { formatFraction } from '../lib/formatFraction'
-import { useAppState } from '../state/AppStateContext'
+import { surfaceRequest, useAppState } from '../state/AppStateContext'
+import AttributionList from './AttributionList'
 import ErrorNotice from './ErrorNotice'
 import FrequencyRatioChart from './FrequencyRatioChart'
 import SuccessRateChart from './SuccessRateChart'
 
 export default function ValidationPanel() {
   const { state, dispatch } = useAppState()
-  const { criteriaUsed, weightsUsed } = state.overlay
   const eventsReady = state.validationEvents.status === 'loaded'
 
   function loadValidationEvents() {
@@ -38,7 +38,7 @@ export default function ValidationPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loadValidationEvents is stable enough for this one-shot fetch; retry below calls it directly instead of going through this effect
   }, [state.validationEvents.status, dispatch])
 
-  if (state.overlay.status !== 'loaded' || !criteriaUsed || !weightsUsed) return null
+  if (state.overlay.status !== 'loaded') return null
 
   const { status, result, error } = state.validation
 
@@ -51,15 +51,8 @@ export default function ValidationPanel() {
     if (status === 'loading') return
     dispatch({ type: 'VALIDATION_LOADING' })
     try {
-      const payload = {
-        aoi: { bbox: state.aoi.bbox, polygon: state.aoi.polygon || null },
-        criteria: criteriaUsed,
-        final_weights: weightsUsed,
-        complete: true,
-        event: state.selectedValidationEvent,
-      }
-      const validationResult = await validateRiskSurface(payload)
-      dispatch({ type: 'VALIDATION_LOADED', result: validationResult })
+      const request = { ...surfaceRequest(state), event: state.selectedValidationEvent }
+      dispatch({ type: 'VALIDATION_LOADED', result: await validateRiskSurface(request) })
     } catch (err) {
       dispatch({ type: 'VALIDATION_ERROR', error: err })
     }
@@ -138,14 +131,7 @@ export default function ValidationPanel() {
           </p>
           <FrequencyRatioChart byClass={result.frequency_ratio} monotonic={result.monotonic} />
 
-          <div className="attribution">
-            <h5>Data attribution</h5>
-            <ul>
-              {result.attribution.map((a) => (
-                <li key={a}>{a}</li>
-              ))}
-            </ul>
-          </div>
+          <AttributionList items={result.attribution} />
         </div>
       )}
     </div>

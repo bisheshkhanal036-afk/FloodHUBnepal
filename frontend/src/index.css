@@ -40,7 +40,6 @@
      browser-native mechanism for this class of problem, not a CSS hack. */
   color-scheme: dark;
   --color-bg: #08090a;
-  --color-bg-alt: #0c0d0e;
   --color-panel: #101113;
   --color-panel-alt: #17181a;
   --color-border: #23252a;
@@ -58,7 +57,6 @@
      theme. */
   --color-primary-contrast: #04120f;
   --color-accent: #e8935a;
-  --color-accent-hover: #f0a876;
   --color-danger: #f2867a;
   --color-danger-bg: #2e1512;
   --color-warn: #f2c069;
@@ -95,7 +93,6 @@
   --space-6: 2rem;
   --space-8: 3rem;
   --space-10: 4rem;
-  --space-12: 6rem;
 
   /* Radius + elevation -- tightened from the previous soft-SaaS scale to
      read as instrument-panel precision. */
@@ -103,7 +100,6 @@
   --radius-md: 12px;
   --radius-lg: 16px;
   --radius-full: 999px;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
 
@@ -122,7 +118,6 @@
 :root[data-theme='light'] {
   color-scheme: light;
   --color-bg: #f7f8f8;
-  --color-bg-alt: #eef0f1;
   --color-panel: #ffffff;
   --color-panel-alt: #f3f4f5;
   --color-border: #e1e3e6;
@@ -134,7 +129,6 @@
   --color-primary-soft: #e2f5f2;
   --color-primary-contrast: #f7fffd;
   --color-accent: #c1652c;
-  --color-accent-hover: #a8541f;
   --color-danger: #c0392b;
   --color-danger-bg: #fbeceb;
   --color-warn: #a6650f;
@@ -142,8 +136,6 @@
   --color-ok: #1f7a4d;
   --color-ok-bg: #e5f4ec;
   --color-disabled: #cdd1d5;
-
-  --shadow-sm: 0 1px 2px rgba(16, 24, 27, 0.05), 0 1px 1px rgba(16, 24, 27, 0.03);
   --shadow-md: 0 4px 16px rgba(16, 24, 27, 0.07), 0 1px 3px rgba(16, 24, 27, 0.05);
   --shadow-lg: 0 16px 48px rgba(16, 24, 27, 0.12), 0 4px 12px rgba(16, 24, 27, 0.06);
 }
@@ -335,7 +327,7 @@ input[type='radio'] {
   cursor: pointer;
 }
 
-/* MeteorFloodControl's own fixed (non-interactive) label -- same
+/* The METEOR control's fixed (non-interactive) label -- same
    spacing/type as .basemap-control__select above, so a plain <span>
    sits flush with an actual dropdown in the same control group despite
    not being one itself. */
@@ -360,14 +352,6 @@ input[type='radio'] {
 
 .basemap-control__toggle:hover {
   background: var(--color-panel-alt);
-}
-
-/* meteor-flood-control reuses .basemap-control's layout wholesale (see
-   MapView.jsx's MeteorFloodControl) but has two selects instead of one --
-   this divider between them mirrors the toggle button's own left border
-   so the control doesn't read as two dropdowns mashed together. */
-.meteor-flood-control select + select {
-  border-left: 1px solid var(--color-border);
 }
 
 /* Bottom-left status strip: MapLibre's own scale bar + the coordinate
@@ -505,14 +489,6 @@ input[type='radio'] {
   cursor: pointer;
   text-align: left;
   color: inherit;
-}
-
-.sidebar__brand-title {
-  display: block;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--text-base);
-  line-height: 1.2;
 }
 
 .sidebar__brand-sub {
@@ -1149,10 +1125,6 @@ input[type='radio'] {
   margin: 0.2rem 0 0.5rem;
 }
 
-.ahp-section__hint--warn {
-  color: var(--color-warn);
-}
-
 .pairwise-editor {
   display: flex;
   flex-direction: column;
@@ -1451,17 +1423,6 @@ input[type='radio'] {
 
 .report-panel__generate-button {
   margin-top: var(--space-2);
-}
-
-.report-panel__result {
-  margin-top: var(--space-4);
-}
-
-.report-panel__downloads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
 }
 
 .report-panel__headline {
@@ -2013,7 +1974,7 @@ input[type='radio'] {
 
 /* METEOR flood hazard reference overlay's legend (MeteorFloodLegend.jsx)
    -- floats bottom-right, the one map corner NavigationControl (top-
-   right), BasemapControl/MeteorFloodControl (top-left), and
+   right), the basemap and METEOR controls (top-left), and
    ScaleControl/CoordinateReadoutControl (bottom-left) all leave free. */
 .meteor-flood-legend {
   position: absolute;

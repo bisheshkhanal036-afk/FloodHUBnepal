@@ -5,7 +5,7 @@
 // meaningful "between class 2 and class 3" to interpolate). A single
 // series, so no legend box (dataviz skill: "a single series needs no
 // legend box"); each bar is instead colored by ITS OWN hazard class,
-// reusing riskValueToCssColor((hazard_class-1)/4) -- the exact same
+// reusing hazardClassColor -- the exact same
 // mapping CriterionSnapshot.jsx/ReportOverlay.jsx already use for a
 // discrete 1-5 class swatch, so a bar's color always means the same
 // thing everywhere in this app, not a chart-local palette invented here.
@@ -19,7 +19,7 @@
 // 0-height bar, so "doesn't occur here" is never visually confused with
 // "occurs here and never floods" (a real 0).
 import { useState } from 'react'
-import { riskValueToCssColor } from '../lib/colorRamp'
+import { hazardClassColor } from '../lib/colorRamp'
 import { formatFraction } from '../lib/formatFraction'
 
 const WIDTH = 100
@@ -61,7 +61,7 @@ export default function FrequencyRatioChart({ byClass, monotonic }) {
 
         {byClass.map((c, i) => {
           const x = toBarX(i)
-          const color = riskValueToCssColor((c.hazard_class - 1) / 4)
+          const color = hazardClassColor(c.hazard_class)
           const isHovered = hoverIndex === i
           if (c.flooded_fraction === null) {
             // Absent from this AOI -- a hollow outline at a nominal

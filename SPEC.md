@@ -313,11 +313,11 @@ in `twi`/`drainage_density`/`hand`'s flow-accumulation pipeline
 (§3.6) — that clipping logic checks `AOI.polygon is not None`, not
 "is this specifically a basin."
 
-### 3.6 Criterion sources & the pluggable registry — `backend/app/overlay/sources.py`
+### 3.6 Criterion sources — `backend/app/overlay/sources.py`
 
 A `Criterion.source` (§3.2) is resolved to its raw physical layer through
-a small, explicit, **pluggable** registry — `register_source(name, fn)`
-maps a source name to a `(AOI) -> (raw_array, grid, nodata, attribution,
+one table, `_SOURCES`, which
+maps a source name to a function and yields `(AOI) -> (raw_array, grid, nodata, attribution,
 warning)` function (`warning` is `str | None`, `None` for most sources;
 non-`None` for `twi`/`drainage_density`/`hand` (AOI-edge flow-routing
 reliability), `rainfall` (elevation-blind IDW interpolation), and
@@ -326,12 +326,8 @@ see each source's own module for its exact condition);
 `resolve_criterion_raster`
 looks a criterion's declared `source` up in it, then applies
 `reclassification_rules` (§2.3, §3.2). Adding a new source needs only a
-matching function + one `register_source()` call — see `sources.py`'s
-own module docstring for the exact steps, and
-`tests/overlay/test_sources.py`'s registry-extensibility test, which
-proves this end-to-end by registering a throwaway dummy source from the
-test file itself, through the public `register_source()` function only,
-with zero changes to `sources.py` or any other `overlay/` file.
+matching function and one line in `_SOURCES` — see `sources.py`'s module
+docstring.
 
 | `source` | Raw layer | Continuous/categorical | Backing module |
 |---|---|---|---|
@@ -1359,7 +1355,7 @@ See `.env.example` for the optional settings; copy it to `.env` to use them.
   the browser's native `EventSource` only supports GET with no body,
   and this needs POST with a JSON payload; kept dependency-free rather
   than pulling in an SSE library for one endpoint) replaces
-  `ComputePanel.jsx`'s use of the plain `computeOverlay`. Each progress
+  `ComputePanel.jsx`'s use of the plain compute endpoint. Each progress
   message is appended to a new `state.overlay.progressLog` (a new
   `OVERLAY_PROGRESS` action; reset only on `OVERLAY_LOADING`, kept
   through `LOADED`/`ERROR` so the finished log stays visible) and

@@ -28,12 +28,6 @@ describe('friendlyErrorMessage', () => {
     expect(detail).toBe('raw detail')
   })
 
-  it('falls back to the generic UNMAPPED_FALLBACK when neither a mapped code nor a caller fallback exists', () => {
-    const error = { code: 'totally_unknown', message: 'raw detail', status: 422 }
-    const { headline } = friendlyErrorMessage(error, null)
-    expect(headline).toBe('The request to the server failed.')
-  })
-
   it('omits detail when the raw message is identical to the headline (nothing new to show)', () => {
     const error = { code: 'data_source_unavailable', message: 'One of the data sources this needs is temporarily unavailable.' }
     const { detail } = friendlyErrorMessage(error)

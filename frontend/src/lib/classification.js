@@ -50,6 +50,11 @@ export function rulesToCodeClasses(rules) {
   return Object.fromEntries(rules.map((r) => [r.min, r.risk_class]))
 }
 
+/** Suggested breaks not fetched yet for this criterion and AOI. */
+export const IDLE_BREAKS = {
+  status: 'idle', min: null, max: null, equal_interval: null, quantile: null, jenks: null, error: null,
+}
+
 /** A fresh classification entry for `criterion`, seeded from its static defaults -- used both when a criterion is first checked and when the AOI changes (breaks/suggestions are AOI-specific, so they reset then). */
 export function defaultClassificationEntry(criterion) {
   const isCategorical = criterion.type === 'categorical'
@@ -57,7 +62,7 @@ export function defaultClassificationEntry(criterion) {
     method: 'manual',
     breaks: isCategorical ? null : rulesToBreaks(criterion.defaultReclassificationRules),
     riskClassByCode: isCategorical ? rulesToCodeClasses(criterion.defaultReclassificationRules) : null,
-    fetch: { status: 'idle', min: null, max: null, equal_interval: null, quantile: null, jenks: null, error: null },
+    fetch: IDLE_BREAKS,
   }
 }
 

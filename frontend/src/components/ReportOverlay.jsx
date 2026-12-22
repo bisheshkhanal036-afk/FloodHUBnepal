@@ -10,7 +10,7 @@
 // finishes generating (REPORT_LOADED).
 import { useState } from 'react'
 import { absoluteDataUrl } from '../api/client'
-import { riskValueToCssColor } from '../lib/colorRamp'
+import { hazardClassColor } from '../lib/colorRamp'
 import { useAppState } from '../state/AppStateContext'
 import CriterionSnapshot from './CriterionSnapshot'
 
@@ -34,7 +34,7 @@ function HazardPopulationChart({ zonalStats }) {
   return (
     <div className="report-overlay__chart" role="img" aria-label="Population by hazard class">
       {zonalStats.map((s) => {
-        const color = riskValueToCssColor((s.hazard_class - 1) / 4)
+        const color = hazardClassColor(s.hazard_class)
         const widthPct = (s.population / maxPopulation) * 100
         return (
           <div className="report-overlay__chart-row" key={s.hazard_class} title={`${s.hazard_label}: ${formatNumber(s.population)} people`}>
@@ -134,7 +134,7 @@ export default function ReportOverlay() {
                     <span className="report-panel__zonal-row__label">
                       <span
                         className="legend__swatch"
-                        style={{ background: riskValueToCssColor((s.hazard_class - 1) / 4) }}
+                        style={{ background: hazardClassColor(s.hazard_class) }}
                       />
                       {s.hazard_label}
                     </span>

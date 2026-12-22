@@ -115,8 +115,7 @@ def _count_to_density(array: np.ndarray, transform, crs, nodata: float) -> np.nd
     nodata_mask = np.isnan(array) if np.isnan(nodata) else (array == nodata)
     count = np.where(nodata_mask, 0.0, array)
 
-    # Coerce to a real rasterio CRS object -- callers (including this
-    # module's own _fetch_population_from_s3/_read_local_window) always
+    # Coerce to a real rasterio CRS object -- callers always
     # pass ds.crs, which already is one, but a plain EPSG string/WKT is
     # just as valid an input to accept defensively here.
     crs = rasterio.crs.CRS.from_user_input(crs)

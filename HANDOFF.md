@@ -86,9 +86,9 @@ just unit-tested)
   `population_density` (Meta/CIESIN HRSL, live S3), `ndvi` (Sentinel-2
   L2A), `soil_infiltration` (ISRIC SoilGrids), `rainfall` (DHM
   gauge-network IDW interpolation), `precipitation_chirps` (CHIRPS
-  satellite climatology). Registered via a **pluggable registry**
-  (`app/overlay/sources.py`'s `register_source`) — adding a 15th
-  source needs zero changes to the overlay engine itself.
+  satellite climatology). Listed in one table
+  (`_SOURCES` in `app/overlay/sources.py`) — adding another
+  source needs no changes to the overlay engine itself.
 - **AHP weighting** (2-level hierarchy: 5 canonical clusters
   {Topographic, Hydrological, Land Use, Infrastructure, Exposure}, then
   criteria within each cluster the user selected), computed via the

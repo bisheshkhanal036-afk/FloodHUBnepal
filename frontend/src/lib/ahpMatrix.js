@@ -2,9 +2,9 @@
 // client-side, kept independent of React state so they're easy to reason
 // about and test in isolation.
 
-/** An n x n identity-ish "everything equal" matrix -- the default starting point for a fresh comparison. */
-export function identityMatrix(n) {
-  return Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 1)))
+/** An n x n matrix of ones: every pair equally important, the starting point for a comparison. */
+export function equalMatrix(n) {
+  return Array.from({ length: n }, () => Array(n).fill(1))
 }
 
 /**
@@ -19,13 +19,8 @@ export function resizeMatrix(oldItems, oldMatrix, newItems) {
   const oldIndex = Object.fromEntries(oldItems.map((id, i) => [id, i]))
   return newItems.map((rowId) =>
     newItems.map((colId) => {
-      const oi = oldIndex[rowId]
-      const oj = oldIndex[colId]
       if (rowId === colId) return 1
-      if (oi !== undefined && oj !== undefined && oldMatrix?.[oi]?.[oj] !== undefined) {
-        return oldMatrix[oi][oj]
-      }
-      return 1
+      return oldMatrix[oldIndex[rowId]]?.[oldIndex[colId]] ?? 1
     })
   )
 }

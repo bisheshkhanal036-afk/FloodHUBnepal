@@ -1,10 +1,5 @@
 """HydroBASINS Asia basin polygons (levels 8 and 9): lookup by HYBAS_ID,
-listing basins overlapping Nepal, support-status classification, and
-basin_to_aoi() — the bridge from a selected basin into the existing AOI
-pipeline (aoi.py), so DEM/WorldCover fetch, reclassification, and the
-overlay engine all keep working completely unchanged (they only ever
-read AOI.bbox_4326 / AOI.bounds_utm, which basin_to_aoi populates from
-the basin's own bounding envelope).
+listing basins overlapping Nepal, and support-status classification.
 
 Two resolutions are supported side by side, selected via a `level`
 argument on every public function here (default 8, so every pre-existing
@@ -14,7 +9,7 @@ and level 9 (~77,849 basins, finer sub-catchments,
 config.LOCAL_BASINS_LEV09_PATH). HYBAS_ID encodes region+level in its
 own leading digits (verified empirically against the real datasets:
 every level-8 ID here starts "408…", every level-9 ID "409…"), so the
-two levels' IDs never collide — get_basin/basin_to_aoi/etc. still take
+two levels' IDs never collide — the functions here still take
 an explicit `level` rather than relying on that encoding, since decoding
 an ID's level from its digits is HydroBASINS-Asia-specific and would
 silently break for a different region/version.

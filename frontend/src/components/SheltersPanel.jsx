@@ -9,13 +9,12 @@
 // enough to render directly in the sidebar rather than needing its own
 // map-overlay infographic the way the full report does.
 import { identifyShelterSites } from '../api/client'
-import { useAppState } from '../state/AppStateContext'
+import { surfaceRequest, useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 
 export default function SheltersPanel() {
   const { state, dispatch } = useAppState()
-  const { criteriaUsed, weightsUsed } = state.overlay
-  if (state.overlay.status !== 'loaded' || !criteriaUsed || !weightsUsed) return null
+  if (state.overlay.status !== 'loaded') return null
 
   const { status, result, error } = state.shelters
 
@@ -25,23 +24,7 @@ export default function SheltersPanel() {
     if (status === 'loading') return
     dispatch({ type: 'SHELTERS_LOADING' })
     try {
-      const payload = {
-        aoi: { bbox: state.aoi.bbox, polygon: state.aoi.polygon || null },
-        criteria: criteriaUsed.map((c) => ({
-          id: c.id,
-          source: c.source,
-          reclassification_rules: c.reclassification_rules,
-          // Same reasoning ReportPanel.jsx's own payload carries this
-          // through: the exact same threshold override compute already
-          // used, so this hits POST /compute's cache rather than
-          // silently recomputing under the default threshold.
-          stream_threshold_cells: c.stream_threshold_cells,
-        })),
-        final_weights: weightsUsed,
-        complete: true,
-      }
-      const sheltersResult = await identifyShelterSites(payload)
-      dispatch({ type: 'SHELTERS_LOADED', result: sheltersResult })
+      dispatch({ type: 'SHELTERS_LOADED', result: await identifyShelterSites(surfaceRequest(state)) })
     } catch (err) {
       dispatch({ type: 'SHELTERS_ERROR', error: err })
     }

@@ -9,9 +9,7 @@
 // never hide it" convention, applied to end-user-facing text too).
 //
 // New backend error codes don't need a matching entry here to work —
-// UNMAPPED_FALLBACK covers anything this list doesn't yet know about,
-// same as `fallback` covers a `null`/network-less error entirely — this
-// is a translation layer, not a whitelist of what's allowed to fail.
+// the caller's `fallback` covers anything this list doesn't know. This is a translation layer, not a whitelist of what's allowed to fail.
 const CODE_MESSAGES = {
   data_source_unavailable: 'One of the data sources this needs is temporarily unavailable.',
   overlay_validation_error: "This request isn't valid for the current setup.",
@@ -31,8 +29,6 @@ const CODE_MESSAGES = {
   citizen_data_unavailable: 'Citizen Mode data is temporarily unavailable.',
 }
 
-const UNMAPPED_FALLBACK = 'The request to the server failed.'
-
 /**
  * Returns { headline, detail } for a caught error. `error` is normally
  * an ApiError (api/apiError.js) but this degrades gracefully for a
@@ -51,7 +47,7 @@ export function friendlyErrorMessage(error, fallback = 'Something went wrong.') 
     return { headline: "Can't reach the backend — check that it's running.", detail: error.message || null }
   }
 
-  const headline = (error.code && CODE_MESSAGES[error.code]) || fallback || UNMAPPED_FALLBACK
+  const headline = CODE_MESSAGES[error.code] || fallback
   const detail = error.message && error.message !== headline ? error.message : null
   return { headline, detail }
 }

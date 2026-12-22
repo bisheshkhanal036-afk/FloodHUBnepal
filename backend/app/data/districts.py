@@ -1,11 +1,5 @@
 """Nepal administrative-district (admin level 2) polygons: lookup by
-pcode, listing all districts, and district_to_aoi() — the bridge from a
-selected district into the existing AOI pipeline (aoi.py), mirroring
-app/data/basins.py's basin_to_aoi() exactly (DEM/WorldCover fetch,
-reclassification, the overlay engine all keep working completely
-unchanged, since they only ever read AOI.bbox_4326 / AOI.bounds_utm,
-which district_to_aoi populates from the district's own bounding
-envelope).
+pcode, and listing all districts.
 
 Expects config.LOCAL_ADMIN_DISTRICTS_PATH to be the admin-level-2 layer
 of OCHA/HDX's "Nepal - Subnational Administrative Boundaries" COD-AB
@@ -89,7 +83,7 @@ def list_districts() -> gpd.GeoDataFrame:
 
 def reset_districts_cache() -> None:
     """Test-only: mirrors basins.reset_basins_cache() — drop the
-    in-memory cache so a subsequent call to _load_districts() re-reads
+    in-memory cache so a subsequent call to list_districts() re-reads
     from a (possibly newly-monkeypatched) config.LOCAL_ADMIN_DISTRICTS_PATH.
     """
     global _districts_gdf
