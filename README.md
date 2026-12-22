@@ -41,15 +41,15 @@ Many flood maps combine layers such as elevation, slope and distance to rivers, 
 ## Methods
 
 ```mermaid
-flowchart LR
-    A[Open data<br/>terrain, rivers,<br/>soil, land cover] --> B[8 criteria<br/>scored 1 to 5]
+flowchart TB
+    A[Open data: terrain, rivers, soil, land cover] --> B[8 criteria scored 1 to 5]
     B --> C{Weights}
     C --> D[11 expert sets]
     C --> E[Equal]
     C --> F[Fitted]
     D & E & F --> G[Susceptibility maps]
-    G --> H[Checked against<br/>observed floods]
-    G --> I[Population exposure<br/>and shelter lists]
+    G --> H[Checked against observed floods]
+    G --> I[Population exposure and shelter lists]
 ```
 
 1. **Criteria.** Elevation, slope, topographic wetness, height above nearest drainage (HAND), drainage density, distance to river, soil sand content and land cover, on a 10 m grid. The grid aligns the layers; it does not add detail to coarser sources.
