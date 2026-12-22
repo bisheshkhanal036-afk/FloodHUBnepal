@@ -2,132 +2,132 @@
 
 <img src="ICON.png" alt="Khola logo" width="96">
 
-# Khola: FloodHUB Nepal
+# Khola: flood susceptibility mapping for Nepal
 
-**Do expert weights improve flood susceptibility maps? A test across Nepal, with an open web tool.**
+**An open, GIS-based tool to build, test and export flood susceptibility maps from terrain, river, rainfall and land-surface data.**
 
-[**Explore the live demo**](https://bisheshkhanal036-afk.github.io/FloodHUBnepal/) ·
+[Features](#features) ·
 [Background](#background) ·
 [Methods](#methods) ·
-[Results](#results) ·
-[Run the app](#run-the-app)
+[Validation](#validation) ·
+[Run it](#run-it) ·
+[Static demo](https://bisheshkhanal036-afk.github.io/FloodHUBnepal/)
 
 </div>
 
+![Flood susceptibility map of the Kathmandu Valley in Khola, with the valley floor and river corridors in red and the surrounding hills in green](docs/figures/kathmandu-map.jpg)
+
+*Kathmandu Valley (about 725 km²) mapped in Khola from five terrain and drainage criteria. Green is lower susceptibility, red is higher. Grey gaps have no valid value for at least one criterion.*
+
+Khola takes you from choosing an area to a map you can check against recorded floods and open in any GIS. Every choice that shapes the map, including the criteria, class breaks and weights, is visible and can be changed.
+
 > [!IMPORTANT]
-> This is research, not a flood warning service. The maps rank *relative susceptibility*. They do not give flood probability, water depth or a forecast, and they do not certify any building or shelter as safe. The study is unpublished and has not been peer reviewed.
+> Khola maps *relative susceptibility*: which places are more flood-prone than others in the chosen area. It does not predict flood probability, depth or timing, and it is not a warning service. Use it for research and early screening, together with local knowledge and hydraulic modelling where decisions affect safety.
 
-[![The Khola research demo](docs/figures/demo.png)](https://bisheshkhanal036-afk.github.io/FloodHUBnepal/)
+## Features
 
-## Overview
-
-Many flood maps combine layers such as elevation, slope and distance to rivers, then use expert judgement to decide how much each layer counts. We took 11 published sets of expert weights and compared them with the simplest alternative: giving every layer the same weight.
-
-| | |
+| Step | What you can do |
 |---|---|
-| **Study area** | Nepal, with 69 river basins that have usable flood observations |
-| **Compared** | 11 published expert weight sets, equal weights and fitted weights |
-| **Checked against** | Satellite flood maps and recorded flood incidents |
-| **Main finding** | Expert weights showed no consistent predictive advantage over equal weights, but the choice of weights still changed who and what the maps flagged |
+| **1. Choose an area** | Draw a rectangle (up to 1,000 km²), pick a river basin or district, or import a boundary file |
+| **2. Select criteria** | Combine up to 15 layers covering terrain, water, land, infrastructure and exposure |
+| **3. Set class breaks** | Quantile, Jenks natural breaks, equal interval or your own values, calculated for your area |
+| **4. Set weights** | Equal weights, your own values, or AHP pairwise comparison with a consistency check (CR < 0.10) |
+| **5. Map** | Compute a continuous score and five susceptibility classes on a 10 m grid |
+| **6. Validate** | Score the map against observed floods in Nepal, using AUC and flood frequency per class |
+| **7. Use the results** | Download GeoTIFFs, report area, population and buildings by class, and screen candidate shelter sites |
+
+**Citizen Mode** offers a simpler view of the Kathmandu Valley: tap a place and get a plain-language result in English or Nepali.
 
 ## Background
 
-**Weighting by expert judgement.** GIS-based multi-criteria analysis combines terrain, drainage and land-surface layers into one score [1]. The analytic hierarchy process (AHP) sets the weights by asking experts to compare criteria in pairs [2]. It has been applied across Nepal, from the Kathmandu Valley [3] to the Bagmati [4], Indrawati [5] and Koshi [6] basins, with markedly different weights.
+Floods depend on where water collects and how easily it drains. GIS-based multi-criteria analysis captures this by scoring layers such as elevation, slope and drainage, then combining them into one map [1]. The analytic hierarchy process (AHP) is a common way to set each layer's weight [2]. It has been used for flood mapping in Nepal, including the Kathmandu Valley [3], the Bagmati [4], Indrawati [5] and Koshi [6] basins.
 
-**Reasons to question the weights.** Work on decision-making has long shown that equal-weight models can perform well against more elaborate ones [7, 8]. Earlier studies have compared expert and equal weights for natural hazards along roads [9] and tested how sensitive AHP flood maps are to their weights [10].
+Khola is built around three problems in this kind of mapping:
 
-**The gap.** A comparison only tests the *weights* if both maps use the *same criteria*. Otherwise an extra layer can look like better judgement. We compare many published weight sets in one workflow with matched criteria, then ask what the differences mean for exposure estimates and shelter planning.
+- **Class breaks do not always transfer.** Breaks published for the whole Bagmati basin put 57% of the Kathmandu Valley in a single elevation class and left the highest-risk class empty. Khola can calculate breaks from the area being mapped.
+- **Distance to a river can miss local drainage.** Height above nearest drainage (HAND) measures how far ground sits above the channel it drains to [7]. Khola includes it as a criterion.
+- **Maps are often hard to check.** Khola builds validation against recorded floods into the workflow.
 
 ## Methods
 
 ```mermaid
 flowchart TB
-    A[Open data: terrain, rivers, soil, land cover] --> B[8 criteria scored 1 to 5]
-    B --> C{Weights}
-    C --> D[11 expert sets]
-    C --> E[Equal]
-    C --> F[Fitted]
-    D & E & F --> G[Susceptibility maps]
-    G --> H[Checked against observed floods]
-    G --> I[Population exposure and shelter lists]
+    A[Area of interest] --> B[Align layers to a 10 m grid]
+    B --> C[Score each criterion 1 to 5]
+    C --> D[Combine with weights]
+    D --> E[Susceptibility map]
+    E --> F[Validation against observed floods]
+    E --> G[GeoTIFFs, reports and shelter screening]
 ```
 
-1. **Criteria.** Elevation, slope, topographic wetness, height above nearest drainage (HAND), drainage density, distance to river, soil sand content and land cover, on a 10 m grid. The grid aligns the layers; it does not add detail to coarser sources.
-2. **Score.** Each criterion is ranked into five classes. The susceptibility score is their weighted sum, *S = Σ wⱼcⱼ*.
-3. **Fair comparison.** Each expert set is compared with equal weights over exactly the criteria that set uses.
-4. **Validation.** We measure how well each map ranks flooded above non-flooded locations (AUC), using spatial-block bootstrap intervals. Fitted weights are tested on flood events they were not trained on.
-5. **Equivalence rule.** Two maps count as equivalent only if the whole 90% interval of their AUC difference lies within ±0.02 in every event group.
-6. **Consequences.** We compare population in high-susceptibility areas (classes 4–5) nationally, and top-20 candidate shelter lists in the Kathmandu basin.
-
-A 13-basin pilot informed the design. The main plan was recorded in the project repository before the main analysis; it was not registered externally.
+1. **Alignment.** Layers are projected to UTM Zone 45N on a shared 10 m grid. Continuous layers use bilinear resampling and categories use nearest neighbour. This aligns the data but does not add detail to coarser sources.
+2. **Scoring.** Each criterion is ranked into classes from 1 (lowest susceptibility) to 5 (highest).
+3. **Combination.** The score is the weighted sum *S = Σ wⱼcⱼ*, rescaled to 0–1, with weights that add up to 1.
+4. **Missing data.** Nodata values must be declared for each layer, so gaps are not silently treated as real values.
+5. **Validation.** The success-rate curve [8] shows how much observed flooding falls in the highest-ranked land. An AUC of 0.5 is no better than chance and 1.0 is perfect.
 
 <details>
-<summary><b>Data sources</b></summary>
+<summary><b>Criteria and data sources</b></summary>
 
-| Data | Source |
-|---|---|
-| Elevation and terrain | Copernicus GLO-30 |
-| Land cover | ESA WorldCover 2021 |
-| Soil sand content | OpenLandMap |
-| Rivers, roads, buildings | OpenStreetMap |
-| Basins | HydroBASINS |
-| Population | HRSL, calibrated to UNFPA 2023 district projections |
-| District boundaries | Survey Department of Nepal and UN Resident Coordinator's Office, via OCHA HDX |
-| Flood observations | UNOSAT, EOS-RS (via Sentinel Asia), Copernicus EMS, project digitisation, and BIPAD incident records |
+| Group | Criteria | Source |
+|---|---|---|
+| Terrain | Elevation, slope, topographic wetness index, HAND | Copernicus GLO-30 |
+| Water | Distance to river | OpenStreetMap |
+| | Drainage density | Copernicus GLO-30 |
+| | Annual and recent 7-day rainfall | CHIRPS |
+| | Modelled flood hazard (optional) | METEOR |
+| Land | Land cover | ESA WorldCover |
+| | Vegetation (NDVI) | Sentinel-2 |
+| | Soil sand content | OpenLandMap |
+| Infrastructure | Distance to road | OpenStreetMap |
+| Exposure | Building density | OpenStreetMap |
+| | Population density | HRSL |
 
-Each source keeps its own licence. Raw data are not included in this repository.
+Exposure and access layers describe who or what could be affected, not where water goes. Leave them out for a map of physical susceptibility only. If you use METEOR as a criterion, do not also use it as the comparison.
+
+Validation data include satellite flood maps from UNOSAT, EOS-RS and Copernicus EMS, and incident records from the BIPAD portal. Each source keeps its own licence. Raw data are not included in this repository.
 
 </details>
 
-## Results
+## Validation
 
-### 1. Expert weights had no consistent advantage
+### Kathmandu Valley
 
-Only **2 of 11** expert sets met the equivalence rule in every event group, and both were close to equal weights already. The others were mixed: some did better than equal weights in places, others worse. Not meeting the rule does not show that a set is better or worse.
+We checked the map at the top of this page with the tool's own validation step:
 
-![AUC difference between equal and expert weights for 11 published weight sets across four event groups](docs/figures/fig3_equivalence.png)
+| Check | Result |
+|---|---|
+| **Recorded flood incidents** (BIPAD, 2011–2026) | AUC **0.77**, across 42 flooded map cells |
+| **Share of those cells in the High and Very High classes** | **31 of 42 (74%)**, on 38% of the mapped land |
+| **Flood frequency by class** | Rises at every step from Very Low to Very High |
+| **Agreement with the METEOR flood model** (1-in-100-year river flood) | AUC **0.91** |
 
-*Difference in AUC, equal minus expert weights, over the same criteria. Right of zero favours equal weights. Shaded band: ±0.02 margin.*
+The settings for this map were chosen using the same incident records, so 0.77 shows how well it *fits* them, not how it would do on new floods. METEOR is another model, so that row shows agreement, not accuracy.
 
-In a follow-up test on flood maps from other years, adding the HAND layer improved AUC by 0.020 (95% CI 0.005 to 0.034). This comparison was added after the original plan.
+### Across Nepal
 
-### 2. The weights change how many people appear exposed
+A separate study tested the approach in basins that were not used to design it. Performance depended strongly on the event:
 
-Depending on the weights, high-susceptibility areas covered **12–31%** of the mapped land and held **11.6 to 22.4 million people**. District *rankings* were much steadier (median Kendall's τ 0.91).
+| Flood event | Basins | AUC |
+|---|---|---|
+| Rasuwa 2026 | 1 | 0.85 |
+| Terai 2024 | 2 | 0.85 |
+| Other BIPAD incidents | 8 | 0.56 |
+| Far-west 2024 | 45 | 0.55 |
 
-![Population in high-susceptibility areas by district, and agreement between district rankings](docs/figures/fig6_exposure.png)
+*Equal weights over eight criteria. Results near 0.5 are little better than chance.*
 
-*(a) People in classes 4–5 by district, using the median expert weights. (b) Agreement between district rankings under different weights. These are people living in areas ranked as susceptible, not people expected to flood.*
+**Validate the map in your own area before relying on it.** The study also found that published expert weights had no consistent advantage over equal weights, so equal weights are a sensible starting point. [Read the weighting study](docs/weighting-study.md).
 
-### 3. Shelter shortlists are fragile
+### Known limitations
 
-Expert sets rarely agreed on the best candidate shelter buildings in the Kathmandu basin. The median overlap between two top-20 lists was only **0.14** (Jaccard index, where 1 means identical).
+- Incident records favour populated places, and satellite flood maps can miss or misplace water.
+- The Rasuwa footprint includes debris-flow damage, not only flooding.
+- Population totals in reports are not adjusted to the census and can be well above official figures.
+- Shelter results are candidate buildings only. They have not been checked for access, capacity, ownership or structural safety.
+- The tool has not been peer reviewed.
 
-![Overlap between top-20 candidate shelter lists](docs/figures/fig7_shelters.png)
-
-### What this suggests
-
-- Report an equal-weight map with the same criteria as a baseline.
-- Test maps on flood events that were not used to build them.
-- Show how exposure totals and shortlists change with the weights, not just one map.
-
-### Limitations
-
-- Evidence is uneven: 45 of the 56 non-pilot basins come from one far-west flood event, where all maps performed weakly.
-- Satellite flood maps and incident reports are imperfect, and unflagged locations are not confirmed dry.
-- The Rasuwa 2026 footprint includes mass-movement damage, not only flooding.
-- Shelter candidates were not checked in the field for access, capacity, ownership or structural safety.
-
-## The web app
-
-The repository contains the interactive tool:
-
-- **Citizen Mode:** tap a point in the Kathmandu Valley for a plain-language susceptibility result, in English or Nepali.
-- **Researcher tool:** choose an area, select criteria, set weights (equal, manual or AHP) and compute a map, with reports and validation.
-
-The app and the study share the same approach but differ in details such as criteria, class breaks and population data, so app results will not match the figures above exactly.
-
-### Run the app
+## Run it
 
 You need [Docker](https://www.docker.com/).
 
@@ -137,29 +137,25 @@ cd FloodHUBnepal
 docker compose up --build
 ```
 
-Then open <http://localhost:5173>. The API documentation is at <http://localhost:8000/docs>.
+Open <http://localhost:5173> for the app, or <http://localhost:8000/docs> for the API, which lets you run the same workflow from scripts.
 
-Elevation, land cover and several other layers download when needed, so the first run is slower. Basin and district selection, rivers, roads, buildings and flood validation need local files that are not included here. See [the data configuration](backend/app/data/config.py) for sources and paths.
+Elevation, land cover and several other layers download when needed, so the first run is slower. Basin and district selection, rivers, roads, buildings and validation need local files that are not included here. See [the data configuration](backend/app/data/config.py) for sources and paths.
 
 ### Repository layout
 
 | Path | Contents |
 |---|---|
-| [`backend/`](backend) | FastAPI service: data, AHP, mapping and validation |
-| [`frontend/`](frontend) | React and MapLibre web client |
+| [`backend/`](backend) | FastAPI service: data layers, AHP, mapping, validation and tests |
+| [`frontend/`](frontend) | React and MapLibre web app |
 | [`schemas/`](schemas) | Shared data contracts |
-| [`docs/figures/`](docs/figures) | Figures on this page |
 | [`SPEC.md`](SPEC.md) | Technical conventions |
-
-The study's analysis code, full results and manuscript are not in this branch yet.
+| [`docs/weighting-study.md`](docs/weighting-study.md) | Study comparing expert and equal weights |
 
 ## Team
 
 Aayush Roka · Bishesh Khanal · Anuj Thapa
 
-## Citing this work
-
-A manuscript is in preparation. Until it is available, please cite this repository and the date you accessed it.
+To cite Khola, please reference this repository and the date you accessed it. A manuscript is in preparation.
 
 ## References
 
@@ -169,7 +165,5 @@ A manuscript is in preparation. Until it is available, please cite this reposito
 4. Malla S, Ohgushi K (2024). Flood vulnerability map of the Bagmati River basin, Nepal. *Smart Construction and Sustainable Cities* 2, 16. [doi](https://doi.org/10.1007/s44268-024-00041-7)
 5. Subedi B et al. (2023). Flood hazard mapping using a multi-criteria decision analysis approach over the Indrawati River Basin. *Jalawaayu* 3(1), 25–42. [doi](https://doi.org/10.3126/jalawaayu.v3i1.52058)
 6. Karki AK et al. (2025). Comparative analysis between AHP & Fuzzy AHP: flood susceptibility of Koshi River Basin. *J. Land Management and Geomatics Education* 7(1), 49–54. [doi](https://doi.org/10.3126/jlmge.v7i1.83217)
-7. Einhorn HJ, Hogarth RM (1975). Unit weighting schemes for decision making. *Organizational Behavior and Human Performance* 13, 171–192. [doi](https://doi.org/10.1016/0030-5073%2875%2990044-6)
-8. Dawes RM (1979). The robust beauty of improper linear models in decision making. *American Psychologist* 34, 571–582. [doi](https://doi.org/10.1037/0003-066X.34.7.571)
-9. Karlsson CSJ et al. (2017). Natural hazard susceptibility assessment for road planning using spatial multi-criteria analysis. *Environmental Management* 60, 823–851. [doi](https://doi.org/10.1007/s00267-017-0912-6)
-10. Zhang H et al. (2021). Evaluating the weight sensitivity in AHP-based flood risk estimation models. *arXiv* 2107.13368 (preprint). [doi](https://doi.org/10.48550/arXiv.2107.13368)
+7. Nobre AD et al. (2011). Height Above the Nearest Drainage: a hydrologically relevant new terrain model. *J. Hydrology* 404, 13–29. [doi](https://doi.org/10.1016/j.jhydrol.2011.03.051)
+8. Chung CJF, Fabbri AG (2003). Validation of spatial prediction models for landslide hazard mapping. *Natural Hazards* 30, 451–472. [doi](https://doi.org/10.1023/B:NHAZ.0000007172.62651.2b)
