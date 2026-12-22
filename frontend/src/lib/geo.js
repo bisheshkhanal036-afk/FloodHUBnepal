@@ -34,6 +34,56 @@ export function cornersToBbox([lng1, lat1], [lng2, lat2]) {
   return [Math.min(lng1, lng2), Math.min(lat1, lat2), Math.max(lng1, lng2), Math.max(lat1, lat2)]
 }
 
+/** Bounding box (EPSG:4326) of an arbitrary array of [lng, lat] points -- a free-drawn polygon's own vertices, or an imported geometry's ring. */
+export function pointsToBbox(points) {
+  let minLng = Infinity
+  let minLat = Infinity
+  let maxLng = -Infinity
+  let maxLat = -Infinity
+  for (const [lng, lat] of points) {
+    if (lng < minLng) minLng = lng
+    if (lng > maxLng) maxLng = lng
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+  }
+  return [minLng, minLat, maxLng, maxLat]
+}
+
+/**
+ * Approximate area of an EPSG:4326 polygon ring in km^2, via the same
+ * equirectangular (flat-earth) approximation `approxBboxAreaKm2` above
+ * uses, scaled by the ring's own mean latitude, then the planar shoelace
+ * formula on the resulting locally-projected meters. Same caveat as
+ * approxBboxAreaKm2: a fast pre-submit warning only, never the
+ * authoritative check (that's always the backend's own UTM-reprojected
+ * AOI.area_km2 -- SPEC.md's CRS convention).
+ */
+export function approxPolygonAreaKm2(ring) {
+  if (ring.length < 3) return 0
+  const meanLatRad = (ring.reduce((sum, [, lat]) => sum + lat, 0) / ring.length) * (Math.PI / 180)
+  const metersPerDegLng = 111_320 * Math.cos(meanLatRad)
+  const metersPerDegLat = 110_540
+  const projected = ring.map(([lng, lat]) => [lng * metersPerDegLng, lat * metersPerDegLat])
+
+  let twiceArea = 0
+  for (let i = 0; i < projected.length; i++) {
+    const [x1, y1] = projected[i]
+    const [x2, y2] = projected[(i + 1) % projected.length]
+    twiceArea += x1 * y2 - x2 * y1
+  }
+  return Math.abs(twiceArea) / 2 / 1_000_000
+}
+
+/** A closed ring (first point repeated as last, if not already) as a GeoJSON Polygon, for map preview layers -- the free-drawn-polygon analog of bboxToPolygon above. */
+export function ringToPolygon(ring) {
+  const closed =
+    ring.length > 0 &&
+    (ring[0][0] !== ring[ring.length - 1][0] || ring[0][1] !== ring[ring.length - 1][1])
+      ? [...ring, ring[0]]
+      : ring
+  return { type: 'Polygon', coordinates: [closed] }
+}
+
 /** A bbox as a closed GeoJSON Polygon ring, for map preview/highlight layers. */
 export function bboxToPolygon([minLng, minLat, maxLng, maxLat]) {
   return {

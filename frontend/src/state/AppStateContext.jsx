@@ -49,6 +49,7 @@ function initialTheme() {
 const FLOW_STORAGE_KEY = 'flood-risk-flow-v1'
 const FLOW_STORAGE_FIELDS = [
   'aoiMode',
+  'drawShape',
   'aoi',
   'basinLevel',
   'criteriaEnabled',
@@ -89,6 +90,7 @@ function applyPersistedFlowState(defaults, persisted) {
   if (persisted.aoiMode === 'draw' || persisted.aoiMode === 'basin' || persisted.aoiMode === 'district') {
     next.aoiMode = persisted.aoiMode
   }
+  if (persisted.drawShape === 'rectangle' || persisted.drawShape === 'polygon') next.drawShape = persisted.drawShape
   if (persisted.aoi && typeof persisted.aoi === 'object' && Array.isArray(persisted.aoi.bbox)) {
     next.aoi = persisted.aoi
   }
@@ -122,7 +124,15 @@ function applyPersistedFlowState(defaults, persisted) {
     persisted.ahpMatrices.cluster &&
     persisted.ahpMatrices.withinCluster
   ) {
-    next.ahpMatrices = persisted.ahpMatrices
+    // Drops any id no longer in the catalog, so the pairwise editor never
+    // tries to compare a criterion that's gone.
+    const withinCluster = {}
+    for (const [cluster, m] of Object.entries(persisted.ahpMatrices.withinCluster)) {
+      const items = (m.items || []).filter((id) => validCriterionIds.has(id))
+      if (items.length === 0) continue
+      withinCluster[cluster] = { items, matrix: resizeMatrix(m.items, m.matrix, items) }
+    }
+    next.ahpMatrices = { cluster: persisted.ahpMatrices.cluster, withinCluster }
   }
 
   return next
@@ -164,8 +174,27 @@ function initialState() {
     meteorFloodReturnPeriod: 100, // years
 
     aoiMode: 'draw', // 'draw' | 'basin' | 'district'
-    aoi: null, // { bbox: [minx,miny,maxx,maxy], polygon: geom|null, source: 'draw'|'basin'|'district', basinId?, basinLevel?, districtPcode?, label? }
+    // Only meaningful while aoiMode === 'draw' -- 'rectangle' (the
+    // original, still-default click-drag shape) or 'polygon' (click to
+    // place vertices, close near the first one -- MapView.jsx's
+    // setupDrawInteraction). Kept in shared state, not local component
+    // state, since MapView (which owns the actual drawing interaction)
+    // and AOIPanel (which owns the toggle) are siblings, both reading
+    // this the same way they already read aoiMode.
+    drawShape: 'rectangle',
+    aoi: null, // { bbox: [minx,miny,maxx,maxy], polygon: geom|null, source: 'draw'|'basin'|'district'|'upload', basinId?, basinLevel?, districtPcode?, label? }
     areaWarning: null,
+
+    // A one-way "command" from AOIPanel's own "Finish shape" button to
+    // MapView's setupDrawInteraction, which owns the actual in-progress
+    // polygon vertices -- the two are sibling components with no direct
+    // reference to each other, only this shared state. A plain counter,
+    // not a boolean: MapView's effect fires on every INCREMENT (a real
+    // click of the button), which a boolean flip-flopping true/false
+    // wouldn't reliably do if two requests landed close together before
+    // the effect ran. 0 is "never requested" -- MapView's own effect
+    // ignores the initial value, only reacting to it changing.
+    polygonFinishRequestId: 0,
 
     // Which HydroBASINS resolution 'basin' mode browses/fetches -- 8
     // (~547 basins over Nepal's rough extent, coarser/larger catchments,
@@ -394,6 +423,12 @@ function reducer(state, action) {
     case 'SET_AOI_MODE':
       return { ...state, aoiMode: action.mode }
 
+    case 'SET_DRAW_SHAPE':
+      return { ...state, drawShape: action.shape }
+
+    case 'REQUEST_FINISH_POLYGON':
+      return { ...state, polygonFinishRequestId: state.polygonFinishRequestId + 1 }
+
     case 'SET_AOI':
       return {
         ...state,
@@ -595,10 +630,7 @@ function reducer(state, action) {
             weightMode: 'equal',
             ahpMatrices: {
               cluster: { items: CANONICAL_CLUSTERS, matrix: identityMatrix(CANONICAL_CLUSTERS.length) },
-              withinCluster: resyncWithinClusterMatrices(
-                { withinCluster: {} },
-                state.criteriaEnabled
-              ).withinCluster,
+              withinCluster: resyncWithinClusterMatrices({ withinCluster: {} }, state.criteriaEnabled).withinCluster,
             },
             ahp: { status: 'idle', result: null, error: null },
             manualWeights: resyncManualWeights({}, state.criteriaEnabled),

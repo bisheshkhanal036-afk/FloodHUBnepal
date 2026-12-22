@@ -31,6 +31,14 @@ backend/data/cache/**
 !backend/data/cache/**/
 !backend/data/cache/**/.gitkeep
 
+# User-uploaded vector layers (app/data/uploads.py) -- caller-supplied
+# files, not source data or a regenerable cache, but equally not
+# something that belongs in version control. Same re-include pattern as
+# raw/ and cache/ above.
+backend/data/uploads/**
+!backend/data/uploads/**/
+!backend/data/uploads/**/.gitkeep
+
 # Reference material: downloaded papers kept locally for background
 # reading, not authored by this project and not cleared for redistribution.
 lee2020.pdf

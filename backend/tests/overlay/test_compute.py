@@ -243,6 +243,24 @@ def test_cache_key_changes_when_stream_threshold_cells_changes():
     assert compute_cache_key(aoi, default_threshold) == compute_cache_key(aoi, no_key_at_all)
 
 
+def test_cache_key_is_unchanged_since_before_uploads_were_removed():
+    """Pins a key computed before the user-upload fields were removed, so
+    already-cached maps stay reachable."""
+    from app.data.aoi import AOI
+
+    aoi = AOI(bbox_4326=(85.30, 27.70, 85.32, 27.72))
+    rules = [
+        {
+            "min": None if i == 0 else i * 20.0,
+            "max": None if i == 4 else (i + 1) * 20.0,
+            "risk_class": i + 1,
+        }
+        for i in range(5)
+    ]
+    criteria = [{"criterion_id": "a", "weight": 1.0, "reclassification_rules": rules}]
+    assert compute_cache_key(aoi, criteria) == "8460c653c1af3364927eae2c4f0e2043e210c5b57bd14378b51f63bf6e3df1e1"
+
+
 def test_cache_key_matches_schema_pattern():
     import re
 

@@ -144,8 +144,9 @@ def compute_cache_key(aoi: AOI, criteria_set: list[dict]) -> str:
     + criteria_set), matching schemas/risk_surface.schema.json's
     `cache_key` description. `criteria_set` is
     [{"criterion_id": str, "weight": float, "reclassification_rules": list[dict],
-    "stream_threshold_cells": int | None}, ...] ("stream_threshold_cells" is optional
-    in the input dict -- read via `.get()` below, `None` when absent).
+    "stream_threshold_cells": int | None}, ...]
+    ("stream_threshold_cells" is optional in the input dict -- read via
+    `.get()` below, `None` when absent).
 
     Includes `aoi.polygon`'s WKT when set, not just `bbox_4326`: since
     compute_overlay now masks the final surface to the true polygon shape
@@ -181,6 +182,13 @@ def compute_cache_key(aoi: AOI, criteria_set: list[dict]) -> str:
     `get_hand`'s own lower-level cache correctly distinguishes them (see
     hydrology.py) — the exact scenario that bit reclassification_rules
     before this same gap was closed for it.
+
+    Any new per-criterion request field belongs here too, not just in the
+    lower-level per-source cache.
+
+    `upload_id`/`resampling_method` are always None: they belonged to the
+    removed user-upload criteria and stay in the hashed payload only so
+    every cache entry computed before that removal keeps its key.
     """
     normalized_criteria = sorted(
         (
@@ -189,6 +197,8 @@ def compute_cache_key(aoi: AOI, criteria_set: list[dict]) -> str:
                 "weight": round(float(c["weight"]), 10),
                 "reclassification_rules_fingerprint": rules_fingerprint(c["reclassification_rules"]),
                 "stream_threshold_cells": c.get("stream_threshold_cells"),
+                "upload_id": None,
+                "resampling_method": None,
             }
             for c in criteria_set
         ),

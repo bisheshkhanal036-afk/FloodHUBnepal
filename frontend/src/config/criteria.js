@@ -408,6 +408,7 @@ export const DATA_GAP_CRITERIA = Object.keys(DATA_GAP_DISCLAIMERS)
 
 export const CRITERIA_BY_ID = Object.fromEntries(CRITERIA.map((c) => [c.id, c]))
 
+/** Groups the CRITERIA catalog by cluster. */
 export function criteriaByCluster() {
   const map = Object.fromEntries(CANONICAL_CLUSTERS.map((c) => [c, []]))
   for (const criterion of CRITERIA) map[criterion.cluster].push(criterion)

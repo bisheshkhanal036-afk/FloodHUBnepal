@@ -17,7 +17,16 @@ import {
   listValidationEvents,
 } from '../api/client'
 import { riskValueToRgb, riskValueToCssColor, SUPPORT_STATUS_COLORS, DISTRICT_FILL_COLOR } from '../lib/colorRamp'
-import { AREA_CAP_KM2, approxBboxAreaKm2, bboxToPolygon, cornersToBbox, polygonCentroid } from '../lib/geo'
+import {
+  AREA_CAP_KM2,
+  approxBboxAreaKm2,
+  approxPolygonAreaKm2,
+  bboxToPolygon,
+  cornersToBbox,
+  pointsToBbox,
+  polygonCentroid,
+  ringToPolygon,
+} from '../lib/geo'
 import { gridCornersToWgs84 } from '../lib/proj'
 import { decodeGeoTiffToDataUrl } from '../lib/rasterPreview'
 import { useAppState } from '../state/AppStateContext'
@@ -474,6 +483,12 @@ export default function MapView() {
   const containerRef = useRef(null)
   const mapRef = useRef(null)
   const stateRef = useRef(null)
+  // setupDrawInteraction's own returned handle -- so the "draw mode
+  // changed" effect below can reset an in-progress, abandoned polygon
+  // (its vertices otherwise live only in that function's own closure,
+  // invisible from here) whenever aoiMode/drawShape changes away from
+  // active polygon drawing.
+  const drawInteractionRef = useRef(null)
   // The ValidationExtentControl instance itself (not just its container
   // div) -- kept so the event-list-sync effect below can call its own
   // updateEvents() method directly, the same reason a plain IControl
@@ -579,7 +594,7 @@ export default function MapView() {
         paint: { 'line-color': '#2563eb', 'line-width': 2 },
       })
 
-      setupDrawInteraction(map, stateRef, dispatch)
+      drawInteractionRef.current = setupDrawInteraction(map, stateRef, dispatch)
     })
 
     return () => {
@@ -829,12 +844,43 @@ export default function MapView() {
     // the dragstart/dragend handlers in the init effect).
     map.getCanvas().style.cursor = state.aoiMode === 'draw' ? 'crosshair' : 'grab'
     const apply = () => {
-      if (state.aoiMode === 'draw') map.dragPan.disable()
-      else map.dragPan.enable()
+      if (state.aoiMode === 'draw') {
+        map.dragPan.disable()
+        // A stray double-click while placing polygon vertices (e.g. two
+        // quick clicks close together that weren't meant as one gesture)
+        // would otherwise ALSO trigger MapLibre's default double-click-
+        // to-zoom, yanking the view mid-draw -- disabled for the whole
+        // draw mode (harmless for rectangle too, which never uses
+        // dblclick at all). setupDrawInteraction below deliberately does
+        // NOT use dblclick to finish a polygon itself (see its own
+        // comment on the real click/dblclick race that caused).
+        map.doubleClickZoom.disable()
+      } else {
+        map.dragPan.enable()
+        map.doubleClickZoom.enable()
+      }
     }
     if (map.isStyleLoaded()) apply()
     else map.once('load', apply)
-  }, [state.aoiMode])
+    // Leaving draw mode (or switching to rectangle) mid-polygon must not
+    // leave an abandoned shape's vertices sitting in setupDrawInteraction's
+    // own closure -- reset unconditionally; resetting an already-empty
+    // in-progress polygon is a harmless no-op.
+    drawInteractionRef.current?.resetPolygon()
+  }, [state.aoiMode, state.drawShape])
+
+  // --- explicit "Finish shape" button (AOIPanel.jsx) closes the
+  // in-progress polygon -- see state.polygonFinishRequestId's own
+  // comment for why a shared counter, not a direct call, is how a
+  // sibling component reaches into setupDrawInteraction's closure.
+  // Skips the initial mount (ref starts at the same value state already
+  // has, so nothing was actually requested yet).
+  const lastPolygonFinishRequestId = useRef(state.polygonFinishRequestId)
+  useEffect(() => {
+    if (state.polygonFinishRequestId === lastPolygonFinishRequestId.current) return
+    lastPolygonFinishRequestId.current = state.polygonFinishRequestId
+    drawInteractionRef.current?.finishPolygon()
+  }, [state.polygonFinishRequestId])
 
   // --- basins layer ---
   useEffect(() => {
@@ -1038,38 +1084,71 @@ export default function MapView() {
     if (!map || !state.aoi) return
     const [minLng, minLat, maxLng, maxLat] = state.aoi.bbox
     const fit = () => map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 60, maxZoom: 14 })
-    if (map.isStyleLoaded()) fit()
+    // Same fix as the "restore a drawn/imported AOI's own outline" effect
+    // just below: `isStyleLoaded()` is not "has the map loaded once" (it
+    // reflects whether every current source, including basemap tiles
+    // that constantly load/unload while panning, is fully loaded RIGHT
+    // NOW), so gating on it with an `else map.once('load', fit)`
+    // fallback silently never fits the view whenever this ran while a
+    // tile happened to be mid-fetch -- 'load' is one-time and had
+    // already fired long before. DRAW_PREVIEW_SOURCE's presence is a
+    // reliable "the init effect's one-time 'load' handler has already
+    // run" signal instead.
+    if (map.getSource(DRAW_PREVIEW_SOURCE)) fit()
     else map.once('load', fit)
   }, [state.aoi])
 
-  // --- restore a drawn AOI's own outline on load ---
-  // setupDrawInteraction's own mouseup handler is the only other place
-  // DRAW_PREVIEW_SOURCE ever gets real data -- it's left populated after
-  // a successful drag rather than cleared, which is what makes the
-  // drawn rectangle stay visible afterward. That path never runs for an
-  // AOI restored from localStorage (AppStateContext's persisted-flow-
-  // state feature) on a fresh page load: state.aoi is already set the
-  // instant this component mounts, with no drag interaction to have
-  // populated the source. Without this, a restored draw-mode AOI would
-  // fit the map to the right area (the effect above) but show no visible
-  // boundary at all -- confusing next to the sidebar's own "AOI set"
-  // summary. Basin/district selections don't need the equivalent here:
-  // their own selected-highlight layers (basins-selected/districts-
-  // selected) are already driven by state.aoi.basinId/districtPcode
-  // directly, not a one-shot interaction result like this source is.
+  // --- keep a drawn/imported AOI's own outline shown on the map ---
+  // setupDrawInteraction's own mouseup/finishPolygon handlers already
+  // populate DRAW_PREVIEW_SOURCE the instant a rectangle/polygon drag
+  // finishes, so re-setting the same data here when state.aoi updates
+  // right after is a harmless, redundant no-op for that path. This
+  // effect is the ONLY thing that populates the source for two other
+  // cases with no drag/click interaction of their own to have done it:
+  // (1) an AOI restored from localStorage (AppStateContext's persisted-
+  // flow-state feature) on a fresh page load, and (2) an AOI just set
+  // via "Import AOI" (AOIPanel.jsx's GeoJSON/shapefile upload). Without
+  // this, either would fit the map to the right area (the effect above)
+  // but show no visible boundary at all -- confusing next to the
+  // sidebar's own "AOI set" summary. Basin/district selections don't
+  // need the equivalent here: their own selected-highlight layers
+  // (basins-selected/districts-selected) are already driven by
+  // state.aoi.basinId/districtPcode directly, not a one-shot interaction
+  // result like this source is.
+  //
+  // Uses state.aoi.polygon when set (a free-drawn polygon or an
+  // imported GeoJSON/shapefile AOI both carry their own true shape, not
+  // just a bounding rectangle) -- bboxToPolygon(state.aoi.bbox) is only
+  // the right fallback for a plain rectangle-drawn or basin/district-
+  // enveloped AOI with no true shape of its own.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !state.aoi || state.aoi.source !== 'draw') return
+    if (!map || !state.aoi || (state.aoi.source !== 'draw' && state.aoi.source !== 'upload')) return
     const draw = () => {
       map.getSource(DRAW_PREVIEW_SOURCE)?.setData({
         type: 'FeatureCollection',
-        features: [{ type: 'Feature', properties: {}, geometry: bboxToPolygon(state.aoi.bbox) }],
+        features: [{ type: 'Feature', properties: {}, geometry: state.aoi.polygon || bboxToPolygon(state.aoi.bbox) }],
       })
     }
-    if (map.isStyleLoaded()) draw()
+    // A real, found bug: `map.isStyleLoaded()` is NOT "has the map
+    // finished its one-time initial load" -- it reflects whether every
+    // current source (including the raster basemap's own tiles, which
+    // load/unload constantly while panning/zooming) is FULLY loaded
+    // right now, which is very often false during ordinary use, long
+    // after startup. The old `isStyleLoaded() ? draw() : map.once('load',
+    // draw)` fallback then waited on 'load' -- a truly ONE-TIME event
+    // that already fired at startup and never fires again -- so `draw`
+    // silently never ran whenever this effect happened to run while a
+    // tile was mid-fetch. Observed live as "the shape only shows up
+    // after a page refresh" (a refresh recreates the map, so 'load'
+    // fires again and the deferred draw finally runs). Checking whether
+    // DRAW_PREVIEW_SOURCE itself already exists is the actually-correct
+    // "is the map past its one-time setup" signal: that source is only
+    // ever added once, inside the init effect's own 'load' handler, so
+    // its presence means every later call here can draw immediately.
+    if (map.getSource(DRAW_PREVIEW_SOURCE)) draw()
     else map.once('load', draw)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only needs to run once per mount for a restored AOI; a live draw interaction already keeps this source in sync itself
-  }, [])
+  }, [state.aoi])
 
   // --- risk surface raster overlay ---
   // Re-runs on a new compute result (state.overlay.result) or a changed
@@ -1441,11 +1520,48 @@ function startShelterHighlightPulse(map, animRef) {
   animRef.current = requestAnimationFrame(tick)
 }
 
+// A click within this many CSS pixels of the polygon's own first vertex
+// closes the ring -- generous enough to hit without pixel-perfect aim,
+// tight enough not to close accidentally on a normal next-vertex click.
+const POLYGON_CLOSE_PIXEL_RADIUS = 12
+
 function setupDrawInteraction(map, stateRef, dispatch) {
-  let startLngLat = null
+  let startLngLat = null // rectangle mode: the drag's start corner
+  let polygonVertices = [] // polygon mode: vertices placed so far, [lng, lat] each
+
+  function clearPreview() {
+    map.getSource(DRAW_PREVIEW_SOURCE)?.setData({ type: 'FeatureCollection', features: [] })
+  }
+
+  function rejectArea(areaKm2) {
+    dispatch({
+      type: 'SET_AREA_WARNING',
+      message: `Drawn area is approximately ${areaKm2.toFixed(1)} km², which exceeds the ${AREA_CAP_KM2} km² cap. Draw a smaller area.`,
+    })
+    clearPreview()
+  }
+
+  function finishPolygon() {
+    const vertices = polygonVertices
+    polygonVertices = []
+    clearPreview()
+    // Fewer than 3 vertices isn't a real polygon -- a stray click or an
+    // accidental early close-attempt, not a degenerate AOI to submit.
+    if (vertices.length < 3) return
+
+    const areaKm2 = approxPolygonAreaKm2(vertices)
+    if (areaKm2 > AREA_CAP_KM2) {
+      rejectArea(areaKm2)
+      return
+    }
+
+    dispatch({ type: 'SET_AOI', aoi: { bbox: pointsToBbox(vertices), polygon: ringToPolygon(vertices), source: 'draw' } })
+  }
+
+  // --- rectangle mode: click-drag (unchanged from before polygon mode existed) ---
 
   map.on('mousedown', (e) => {
-    if (stateRef.current.aoiMode !== 'draw') return
+    if (stateRef.current.aoiMode !== 'draw' || stateRef.current.drawShape !== 'rectangle') return
     // Left button only: the right button is reserved for panning the map
     // (see the right-drag handler in the init effect), so it must never
     // start drawing an AOI rectangle.
@@ -1455,36 +1571,101 @@ function setupDrawInteraction(map, stateRef, dispatch) {
   })
 
   map.on('mousemove', (e) => {
-    if (!startLngLat) return
-    const bbox = cornersToBbox(startLngLat, [e.lngLat.lng, e.lngLat.lat])
+    if (stateRef.current.drawShape === 'rectangle') {
+      if (!startLngLat) return
+      const bbox = cornersToBbox(startLngLat, [e.lngLat.lng, e.lngLat.lat])
+      map.getSource(DRAW_PREVIEW_SOURCE)?.setData({
+        type: 'FeatureCollection',
+        features: [{ type: 'Feature', properties: {}, geometry: bboxToPolygon(bbox) }],
+      })
+      return
+    }
+
+    // Polygon mode: a rubber-band from the last placed vertex through
+    // every earlier one to the current cursor position -- a LineString
+    // while fewer than 3 points exist (a fill layer renders nothing for
+    // that), a tentative closed ring once there are enough to preview
+    // the actual shape being built.
+    if (stateRef.current.aoiMode !== 'draw' || stateRef.current.drawShape !== 'polygon') return
+    if (polygonVertices.length === 0) return
+    const preview = [...polygonVertices, [e.lngLat.lng, e.lngLat.lat]]
     map.getSource(DRAW_PREVIEW_SOURCE)?.setData({
       type: 'FeatureCollection',
-      features: [{ type: 'Feature', properties: {}, geometry: bboxToPolygon(bbox) }],
+      features: [
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: preview.length >= 3 ? ringToPolygon(preview) : { type: 'LineString', coordinates: preview },
+        },
+      ],
     })
   })
 
   map.on('mouseup', (e) => {
-    if (!startLngLat) return
+    if (stateRef.current.drawShape !== 'rectangle' || !startLngLat) return
     const bbox = cornersToBbox(startLngLat, [e.lngLat.lng, e.lngLat.lat])
     startLngLat = null
 
     // A click without a real drag isn't a rectangle -- ignore it rather
     // than submitting a degenerate zero-area AOI.
     if (bbox[2] - bbox[0] < 1e-6 || bbox[3] - bbox[1] < 1e-6) {
-      map.getSource(DRAW_PREVIEW_SOURCE)?.setData({ type: 'FeatureCollection', features: [] })
+      clearPreview()
       return
     }
 
     const areaKm2 = approxBboxAreaKm2(bbox)
     if (areaKm2 > AREA_CAP_KM2) {
-      dispatch({
-        type: 'SET_AREA_WARNING',
-        message: `Drawn area is approximately ${areaKm2.toFixed(1)} km², which exceeds the ${AREA_CAP_KM2} km² cap. Draw a smaller area.`,
-      })
-      map.getSource(DRAW_PREVIEW_SOURCE)?.setData({ type: 'FeatureCollection', features: [] })
+      rejectArea(areaKm2)
       return
     }
 
     dispatch({ type: 'SET_AOI', aoi: { bbox, polygon: null, source: 'draw' } })
   })
+
+  // --- polygon mode: click to place each vertex; close by clicking near
+  // the first vertex again, or via the sidebar's explicit "Finish shape"
+  // button (AOIPanel.jsx, wired through state.polygonFinishRequestId --
+  // see the effect below); Escape cancels the in-progress shape
+  // entirely. Deliberately NOT double-click-to-finish: a real, found
+  // bug -- a double-click fires two ordinary 'click' events before its
+  // own 'dblclick' ever arrives, and this handler's own click logic
+  // (finish-if-near-the-first-vertex, otherwise place a vertex) already
+  // reacts to each of those two clicks on its own. Depending on exactly
+  // where the double-click landed, that could finish the polygon TWICE
+  // in a row (the second time with too few real vertices left,
+  // discarding what the first click had just built) or leave a stray
+  // extra vertex behind -- observed live as "double-clicking removes
+  // the polygon altogether." An explicit button has no such race.
+  map.on('click', (e) => {
+    if (stateRef.current.aoiMode !== 'draw' || stateRef.current.drawShape !== 'polygon') return
+    if (polygonVertices.length >= 3) {
+      const firstVertexPixel = map.project(polygonVertices[0])
+      const distancePx = Math.hypot(firstVertexPixel.x - e.point.x, firstVertexPixel.y - e.point.y)
+      if (distancePx <= POLYGON_CLOSE_PIXEL_RADIUS) {
+        finishPolygon()
+        return
+      }
+    }
+    polygonVertices.push([e.lngLat.lng, e.lngLat.lat])
+  })
+
+  // map.on('keydown', ...), not window.addEventListener -- fires only
+  // when the map canvas itself has focus, and (unlike a window
+  // listener) is automatically torn down by map.remove(), so it can
+  // never leak past this component's own lifetime.
+  map.on('keydown', (e) => {
+    if (stateRef.current.aoiMode !== 'draw' || stateRef.current.drawShape !== 'polygon') return
+    if (e.originalEvent.key !== 'Escape' || polygonVertices.length === 0) return
+    polygonVertices = []
+    clearPreview()
+  })
+
+  return {
+    resetPolygon() {
+      if (polygonVertices.length === 0) return
+      polygonVertices = []
+      clearPreview()
+    },
+    finishPolygon,
+  }
 }

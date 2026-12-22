@@ -51,7 +51,11 @@ export default function ComputePanel() {
     if (!entry || CRITERIA_BY_ID[id].type === 'categorical') return false
     return !entry.breaks.every((b, i) => i === 0 || b > entry.breaks[i - 1])
   })
-  const disabled = missingAoi || !complete || !!unorderedBreaksCriterion || state.overlay.status === 'loading'
+  const disabled =
+    missingAoi ||
+    !complete ||
+    !!unorderedBreaksCriterion ||
+    state.overlay.status === 'loading'
 
   let disabledReason = null
   if (missingAoi) disabledReason = 'Select an AOI first.'
@@ -70,9 +74,8 @@ export default function ComputePanel() {
         source: id,
         reclassification_rules: rulesForClassification(CRITERIA_BY_ID[id], state.classification[id]),
         // Only meaningful for drainage_density/hand (see config/criteria.js's
-        // STREAM_THRESHOLD_SOURCE_IDS) -- the backend ignores it for every
-        // other source, so it's simplest to just always attach the current
-        // shared value rather than conditionally including the key.
+        // STREAM_THRESHOLD_SOURCE_IDS); the backend ignores it for every
+        // other source.
         stream_threshold_cells: STREAM_THRESHOLD_SOURCE_IDS.includes(id) ? state.streamThresholdCells : undefined,
       }))
       const payload = {

@@ -42,8 +42,8 @@ is a scientifically defensible reinterpretation, not just a literal
 hazard* criterion genuinely does mean "no flood hazard from this source
 at this location" -- a real, known value, not an unknown one. This
 follows the same reasoning soil.py's own docstring already applies in
-the opposite direction: SoilGrids' nodata is kept as nodata specifically
-because "no equivalent documented reason was found" to remap it to a
+the opposite direction: its soil-infiltration source's nodata is kept as
+nodata specifically because "no equivalent documented reason was found" to remap it to a
 particular value; here, METEOR's own documentation supplies exactly
 that reason, so remapping is the documented-reason case that module was
 contrasting itself against, not an exception to this project's nodata
@@ -137,7 +137,7 @@ def _whole_pixel_window(aoi: AOI, transform) -> Window:
     """Same defensive expansion as chirps.py's own `_whole_pixel_window`
     (see that module's docstring for the real sub-pixel-window bug this
     guards against) -- METEOR's ~90m native pixels are coarser than
-    DEM/WorldCover/SoilGrids, so a small polygon-drawn AOI could in
+    DEM/WorldCover (10-30m), so a small polygon-drawn AOI could in
     principle still fall inside a single pixel's footprint -- PLUS an
     extra `_WINDOW_MARGIN_PX`-pixel margin on every side beyond the
     whole-pixel rounding itself (see that constant's own comment for the

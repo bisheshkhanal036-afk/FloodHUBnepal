@@ -48,23 +48,34 @@ CHIRPS_ANNUAL_NORMALS_URL = os.environ.get(
     "https://data.chc.ucsb.edu/products/CHIRPS-2.0/global_annual/tifs/chirps-v2.0.1981-2024.44yrs.tif",
 )
 
-# soil.py's cloud fallback: ISRIC SoilGrids 2.0's own public, unauthenticated
-# hosting (files.isric.org) -- unlike HYSOGs250m (NASA/ORNL DAAC), whose
-# real granule URLs (found via the CMR API, not its catalog page) turned
-# out to sit under /protected/ and require Earthdata Login, SoilGrids was
-# verified live during implementation to need no authentication at all: a
-# plain rasterio.open("/vsicurl/https://files.isric.org/...") against this
-# exact VRT succeeded with no credentials. One VRT per property per depth
-# interval; only the shallowest interval (0-5cm, topsoil) is used here,
-# matching this criterion's own "surface infiltration capacity" framing.
-# Live-verified via a real windowed read over Kathmandu Valley during
-# implementation: CRS is Interrupted Goode Homolosine (a global, non-EPSG:
-# 4326/non-UTM projection -- soil.py reprojects the AOI bbox into it
-# explicitly rather than assuming src CRS == EPSG:4326 the way dem.py/
-# worldcover.py/population.py do), dtype int16, nodata=-32768, native
-# resolution 250m.
-SOILGRIDS_SAND_VRT_URL = os.environ.get(
-    "SOILGRIDS_SAND_VRT_URL", "https://files.isric.org/soilgrids/latest/data/sand/sand_0-5cm_mean.vrt"
+# soil.py's cloud fallback: OpenLandMap's global sand-content GeoTIFF
+# (Hengl/OpenGeoHub, DOI 10.5281/zenodo.2525662, CC-BY-SA-4.0), hosted as
+# a public, unauthenticated Cloud-Optimized GeoTIFF (s3.openlandmap.org)
+# -- replaced ISRIC SoilGrids 2.0 (this criterion's original source) after
+# a real, independently-confirmed finding: SoilGrids returns nodata for
+# EVERY soil property over Kathmandu Valley's built-up urban core
+# specifically -- confirmed via ISRIC's own public REST API directly
+# (bypassing this codebase entirely) and cross-referenced against
+# WorldCover to confirm the null region is built-up-land-shaped, not
+# random. See soil.py's own module docstring for the full investigation
+# and why the two other alternatives considered (HYSOGs250m: requires
+# NASA Earthdata Login, already rejected when this criterion was first
+# added; Nepal's own NARC soil dataset: real, current, 100m resolution,
+# but "Nepal Government" licensed -- non-commercial, no redistribution of
+# modified data without permission, the same restriction this project
+# already rejected HERMES/GADM over) don't work either. OpenLandMap's own
+# CRS is plain EPSG:4326 (unlike SoilGrids' Interrupted Goode Homolosine
+# -- soil.py no longer needs a source-CRS-aware window-bounds
+# reprojection step), dtype uint8, values already in the conventional
+# 0-100 percent unit (no g/kg->% scaling needed, unlike SoilGrids),
+# nodata=255, native resolution 250m (unchanged). Live-verified: a
+# full-Nepal window came back only 3.9% nodata (mostly high-Himalaya
+# permanent snow/rock -- a legitimate "no soil" case, unlike SoilGrids'
+# urban masking), and the exact Kathmandu-urban-core window that was 98%
+# nodata under SoilGrids came back 0% nodata under this source.
+OPENLANDMAP_SAND_TIF_URL = os.environ.get(
+    "OPENLANDMAP_SAND_TIF_URL",
+    "https://s3.openlandmap.org/arco/sand.wfraction_usda.3a1a1a_m_250m_b0cm_19500101_20171231_go_epsg.4326_v0.2.tif",
 )
 
 # meteor_flood.py: METEOR Project's Nepal flood hazard maps (Fluvial

@@ -79,7 +79,11 @@ def _jenks_breaks(values: np.ndarray) -> list[float]:
     return [float(v) for v in edges[1:-1]]
 
 
-def compute_criterion_breaks(aoi: AOI, source: str, stream_threshold_cells: int | None = None) -> dict:
+def compute_criterion_breaks(
+    aoi: AOI,
+    source: str,
+    stream_threshold_cells: int | None = None,
+) -> dict:
     """Returns {min, max, valid_pixel_count, equal_interval, quantile,
     jenks} for `source` over `aoi` — the last 3 are each a list of 4
     interior break values (5 classes need 4 interior edges; the outer

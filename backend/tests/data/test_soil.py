@@ -5,49 +5,41 @@ import pytest
 import rasterio
 from affine import Affine
 from rasterio.crs import CRS
-from rasterio.warp import transform_bounds
 
 from app.data import config
 from app.data.attribution import SOIL_ATTRIBUTION
-from app.data.soil import SOIL_OUTPUT_NODATA, _scale_and_mask, get_soil_infiltration
+from app.data.soil import SOIL_OUTPUT_NODATA, _mask_nodata, get_soil_infiltration
 
-# The real Interrupted Goode Homolosine CRS SoilGrids' VRT reports,
-# verified live during implementation -- not EPSG:4326, unlike every
-# other source module's cloud source in this project.
-HOMOLOSINE_CRS = CRS.from_user_input(
-    "+proj=igh +lon_0=0 +x_0=0 +y_0=0 +ellps=WGS84 +units=m +no_defs"
-)
+WGS84 = CRS.from_epsg(4326)
 
 
-# --- _scale_and_mask: ISRIC's own documented conversion factor ---
+# --- _mask_nodata: OpenLandMap's plain 0-100% values, nodata=255 ---
 
 
-def test_scale_and_mask_divides_raw_gkg_by_ten_to_get_percent():
-    """Confirmed via ISRIC's own published SoilGrids conversion-factor
-    table: sand's mapped unit is g/kg, conversion factor 10, conventional
-    unit g/100g (%) -- see soil.py's own docstring.
+def test_mask_nodata_passes_real_values_through_unscaled():
+    """Unlike this module's original SoilGrids source (raw int16 g/kg,
+    needing a ÷10 conversion), OpenLandMap's uint8 values are already the
+    conventional 0-100 percent unit -- no scaling.
     """
-    raw = np.array([[500, 800]], dtype=np.int16)
+    raw = np.array([[40, 57]], dtype=np.uint8)
 
-    percent, _ = _scale_and_mask(raw, src_nodata=-32768)
+    percent, _ = _mask_nodata(raw, src_nodata=255)
 
-    assert percent[0, 0] == pytest.approx(50.0)
-    assert percent[0, 1] == pytest.approx(80.0)
+    assert percent[0, 0] == pytest.approx(40.0)
+    assert percent[0, 1] == pytest.approx(57.0)
 
 
-def test_scale_and_mask_turns_source_nodata_into_nan_not_a_scaled_sentinel():
-    """The real bug this exists to prevent: scaling -32768 (the raw
-    nodata sentinel) by dividing by 10 first would silently produce
-    -3276.8, a plausible-looking but completely wrong "percentage" that
-    would then poison reprojection instead of being recognized as nodata.
+def test_mask_nodata_turns_source_nodata_into_nan():
+    """255 (OpenLandMap's own nodata sentinel) must never survive
+    reprojection as if it were a real "255% sand" value.
     """
-    raw = np.array([[500, -32768]], dtype=np.int16)
+    raw = np.array([[40, 255]], dtype=np.uint8)
 
-    percent, working_nodata = _scale_and_mask(raw, src_nodata=-32768)
+    percent, working_nodata = _mask_nodata(raw, src_nodata=255)
 
     assert np.isnan(percent[0, 1])
     assert np.isnan(working_nodata)
-    assert percent[0, 0] == pytest.approx(50.0)
+    assert percent[0, 0] == pytest.approx(40.0)
 
 
 # --- get_soil_infiltration: local-hit / cloud-fallback orchestration ---
@@ -55,28 +47,29 @@ def test_scale_and_mask_turns_source_nodata_into_nan_not_a_scaled_sentinel():
 
 def _write_fake_local_soil_tif(path):
     """A tiny synthetic GeoTIFF covering test_aoi's TEST_AOI_BBOX_4326, in
-    the real Homolosine CRS (proving reprojection into a non-EPSG:4326
-    source actually works end-to-end, not just that it's mocked away) --
-    written on the fly rather than a checked-in binary fixture.
+    plain EPSG:4326 (OpenLandMap's real CRS -- unlike this module's
+    original SoilGrids source, no Homolosine reprojection is involved
+    here at all) -- written on the fly rather than a checked-in binary
+    fixture.
     """
-    minx, miny, maxx, maxy = transform_bounds("EPSG:4326", HOMOLOSINE_CRS, 85.30, 27.70, 85.32, 27.72)
+    minx, miny, maxx, maxy = 85.30, 27.70, 85.32, 27.72
     width, height = 40, 40
     pixel_w = (maxx - minx) / width
     pixel_h = (maxy - miny) / height
     transform = Affine(pixel_w, 0, minx, 0, -pixel_h, maxy)
-    array = np.full((height, width), 500, dtype=np.int16)  # 50% sand
-    array[0, 0] = -32768
+    array = np.full((height, width), 45, dtype=np.uint8)  # 45% sand
+    array[0, 0] = 255
     with rasterio.open(
         path, "w", driver="GTiff", height=height, width=width, count=1,
-        dtype="int16", crs=HOMOLOSINE_CRS, transform=transform, nodata=-32768,
+        dtype="uint8", crs=WGS84, transform=transform, nodata=255,
     ) as ds:
         ds.write(array, 1)
 
 
-def test_local_hit_produces_a_percentage_on_the_common_grid_via_homolosine_reprojection(test_aoi, monkeypatch, tmp_path):
+def test_local_hit_produces_a_percentage_on_the_common_grid(test_aoi, monkeypatch, tmp_path):
     local_dir = tmp_path / "raw" / "soil"
     local_dir.mkdir(parents=True)
-    _write_fake_local_soil_tif(local_dir / "fake_soilgrids.tif")
+    _write_fake_local_soil_tif(local_dir / "fake_openlandmap.tif")
     monkeypatch.setattr(config, "LOCAL_SOIL_DIR", local_dir)
 
     result = get_soil_infiltration(test_aoi)
@@ -88,17 +81,16 @@ def test_local_hit_produces_a_percentage_on_the_common_grid_via_homolosine_repro
     assert result.sand_pct.dtype == np.float32
     valid = result.sand_pct[result.sand_pct != SOIL_OUTPUT_NODATA]
     assert valid.size > 0
-    # The fixture is a uniform 50% sand field (aside from one nodata
-    # corner pixel) -- reprojecting from Homolosine onto the UTM 45N
-    # analysis grid must preserve that value, not scramble it (the
-    # symptom a seam-crossing or mis-windowed read would produce).
-    assert valid.mean() == pytest.approx(50.0, abs=1.0)
+    # The fixture is a uniform 45% sand field (aside from one nodata
+    # corner pixel) -- reprojecting onto the UTM 45N analysis grid must
+    # preserve that value, not scramble or rescale it.
+    assert valid.mean() == pytest.approx(45.0, abs=1.0)
 
 
 def test_repeated_call_for_same_aoi_hits_the_processed_cache(test_aoi, monkeypatch, tmp_path):
     local_dir = tmp_path / "raw" / "soil"
     local_dir.mkdir(parents=True)
-    _write_fake_local_soil_tif(local_dir / "fake_soilgrids.tif")
+    _write_fake_local_soil_tif(local_dir / "fake_openlandmap.tif")
     monkeypatch.setattr(config, "LOCAL_SOIL_DIR", local_dir)
 
     first = get_soil_infiltration(test_aoi)
@@ -108,33 +100,33 @@ def test_repeated_call_for_same_aoi_hits_the_processed_cache(test_aoi, monkeypat
     assert first.source_used == second.source_used
 
 
-def _fake_soilgrids_window():
-    minx, miny, maxx, maxy = transform_bounds("EPSG:4326", HOMOLOSINE_CRS, 85.30, 27.70, 85.32, 27.72)
+def _fake_openlandmap_window():
+    minx, miny, maxx, maxy = 85.30, 27.70, 85.32, 27.72
     width, height = 40, 40
     pixel_w = (maxx - minx) / width
     pixel_h = (maxy - miny) / height
     transform = Affine(pixel_w, 0, minx, 0, -pixel_h, maxy)
-    array = np.full((height, width), 300, dtype=np.int16)  # 30% sand
-    return array, transform, HOMOLOSINE_CRS, -32768
+    array = np.full((height, width), 30, dtype=np.uint8)  # 30% sand
+    return array, transform, WGS84, 255
 
 
 def test_falls_back_to_cloud_when_no_local_coverage(test_aoi, monkeypatch):
     """No local file at all (the default, per conftest's
     no_local_sources_by_default) -> clean fallback to the (mocked)
-    cloud/VRT read, no error.
+    cloud read, no error.
     """
     called = []
 
     def fake_fetch(aoi):
         called.append(aoi)
-        return _fake_soilgrids_window()
+        return _fake_openlandmap_window()
 
     monkeypatch.setattr("app.data.soil._fetch_sand_from_cloud", fake_fetch)
 
     result = get_soil_infiltration(test_aoi)
 
     assert len(called) == 1
-    assert result.source_used == "isric:soilgrids/sand_0-5cm_mean"
+    assert result.source_used == "openlandmap:sand.wfraction_usda.3a1a1a_m_250m_b0cm"
     assert result.attribution == SOIL_ATTRIBUTION
     valid = result.sand_pct[result.sand_pct != SOIL_OUTPUT_NODATA]
     assert valid.size > 0
@@ -145,15 +137,15 @@ def test_falls_back_to_cloud_when_local_dir_has_no_covering_file(test_aoi, monke
     empty_dir = tmp_path / "raw" / "soil"
     empty_dir.mkdir(parents=True)
     monkeypatch.setattr(config, "LOCAL_SOIL_DIR", empty_dir)
-    monkeypatch.setattr("app.data.soil._fetch_sand_from_cloud", lambda aoi: _fake_soilgrids_window())
+    monkeypatch.setattr("app.data.soil._fetch_sand_from_cloud", lambda aoi: _fake_openlandmap_window())
 
     result = get_soil_infiltration(test_aoi)
 
-    assert result.source_used == "isric:soilgrids/sand_0-5cm_mean"
+    assert result.source_used == "openlandmap:sand.wfraction_usda.3a1a1a_m_250m_b0cm"
 
 
 def test_fetch_from_cloud_opens_the_dataset_with_the_shared_retry_env(test_aoi, monkeypatch):
-    """_fetch_sand_from_cloud must open the VRT inside a rasterio.Env
+    """_fetch_sand_from_cloud must open the dataset inside a rasterio.Env
     using config.GDAL_HTTP_RETRY_ENV -- the same transient-failure
     workaround dem.py/worldcover.py/population.py's own fetch functions
     already rely on (see config.py's own docstring).
@@ -170,15 +162,15 @@ def test_fetch_from_cloud_opens_the_dataset_with_the_shared_retry_env(test_aoi, 
 
     monkeypatch.setattr(rasterio, "Env", RecordingEnv)
 
-    minx, miny, maxx, maxy = transform_bounds("EPSG:4326", HOMOLOSINE_CRS, 85.30, 27.70, 85.32, 27.72)
+    minx, miny, maxx, maxy = 85.30, 27.70, 85.32, 27.72
     transform = Affine((maxx - minx) / 40, 0, minx, 0, -(maxy - miny) / 40, maxy)
 
     class FakeDataset:
-        crs = HOMOLOSINE_CRS
-        nodata = -32768
+        crs = WGS84
+        nodata = 255
 
         def read(self, band, window):
-            return np.full((40, 40), 500, dtype=np.int16)
+            return np.full((40, 40), 45, dtype=np.uint8)
 
         @property
         def transform(self):
@@ -202,28 +194,25 @@ def test_fetch_from_cloud_opens_the_dataset_with_the_shared_retry_env(test_aoi, 
 
 
 @pytest.mark.slow
-def test_real_cloud_read_over_kathmandu():
-    """Real network call against the actual ISRIC-hosted VRT -- confirms
-    the Homolosine reprojection and g/kg -> % scaling both work against
-    the live dataset, not just a mock.
-
-    Deliberately does NOT use the shared `test_aoi` fixture (a tiny
-    ~0.6km bbox around Kathmandu Durbar Square, sized for the DEM/
-    WorldCover/OSM fixture rasters other tests share): verified live
-    during implementation that this exact small bbox reads back as a
-    3x4-pixel window at SoilGrids' real 250m resolution with ALL 12
-    pixels genuinely nodata -- a real, small-scale gap in SoilGrids'
-    own coverage for that specific spot, not a bug in this module (a
-    wider window over the same valley, tried during implementation,
-    came back ~74% valid). This test therefore uses a wider bbox across
-    Kathmandu Valley, confirmed live to have real coverage.
+def test_real_cloud_read_over_kathmandu_urban_core():
+    """Real network call against the actual OpenLandMap-hosted GeoTIFF,
+    over the EXACT bbox that was independently confirmed (via this
+    project's own investigation, and via ISRIC's own REST API directly)
+    to be ~98% nodata under this criterion's ORIGINAL source, SoilGrids
+    -- SoilGrids masks all soil properties over built-up/urban land, and
+    this bbox sits almost entirely inside Kathmandu's urban core.
+    OpenLandMap does not have this gap: this test's whole point is
+    confirming that live, not just on a wider/easier bbox.
     """
     from app.data.aoi import AOI
 
-    wide_aoi = AOI(bbox_4326=(85.20, 27.60, 85.45, 27.80))
+    urban_core_aoi = AOI(bbox_4326=(85.29, 27.69, 85.33, 27.73))
 
-    result = get_soil_infiltration(wide_aoi)
-    assert result.source_used == "isric:soilgrids/sand_0-5cm_mean"
+    result = get_soil_infiltration(urban_core_aoi)
+    assert result.source_used == "openlandmap:sand.wfraction_usda.3a1a1a_m_250m_b0cm"
     valid = result.sand_pct[result.sand_pct != SOIL_OUTPUT_NODATA]
     assert valid.size > 0
     assert (0.0 <= valid).all() and (valid <= 100.0).all()
+    # Confirms this isn't just "some" coverage -- the whole point of the
+    # swap was that this exact AOI came back ~98% NODATA under SoilGrids.
+    assert valid.size / result.sand_pct.size > 0.9

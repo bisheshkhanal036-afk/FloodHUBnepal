@@ -50,13 +50,16 @@ POPULATION_ATTRIBUTION = (
     "2022. High Resolution Settlement Layer (HRSL). Source imagery for HRSL © 2016 Maxar."
 )
 
-# ISRIC's own recommended citation for SoilGrids 2.0 (Poggio et al., 2021),
-# verified during implementation of soil.py. Data licensed CC BY 4.0.
+# OpenLandMap's own sand-content layer (Hengl/OpenGeoHub) -- replaced
+# ISRIC SoilGrids 2.0 (this criterion's original source) after SoilGrids
+# was found to mask all soil properties over built-up urban land,
+# including Kathmandu Valley's own urban core; see soil.py's own module
+# docstring for the full investigation. Licensed CC BY-SA 4.0 (verified
+# via its own STAC collection metadata) -- commercial use and
+# redistribution both permitted, with attribution + share-alike.
 SOIL_ATTRIBUTION = (
-    "Poggio, L., de Sousa, L. M., Batjes, N. H., Heuvelink, G. B. M., Kempen, B., Ribeiro, E., and "
-    "Rossiter, D. (2021). SoilGrids 2.0: producing soil information for the globe with quantified "
-    "spatial uncertainty. SOIL, 7, 217-240. https://doi.org/10.5194/soil-7-217-2021. "
-    "© ISRIC — World Soil Information, licensed under CC BY 4.0."
+    "Hengl, T. and OpenGeoHub Foundation. Sand content in % (0cm depth), 250m resolution "
+    "(OpenLandMap). https://doi.org/10.5281/zenodo.2525662. Licensed CC BY-SA 4.0."
 )
 
 # CHIRPS-2.0's own recommended citation (Funk et al., 2015), verified

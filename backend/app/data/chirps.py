@@ -30,10 +30,13 @@ over 1980-2022), not a specific day's or year's weather.
 config.CHIRPS_ANNUAL_NORMALS_URL points at it; see that constant's own
 comment for the live-verified CRS/dtype/nodata/resolution details.
 
-Unlike SoilGrids (soil.py), CHIRPS's CRS is plain EPSG:4326, so this
-module's windowed reads pass aoi.bbox_4326 straight in as the window
-bounds -- no Homolosine-style reprojection-before-windowing needed,
-same as dem.py/worldcover.py.
+CHIRPS's CRS is plain EPSG:4326, so this module's windowed reads pass
+aoi.bbox_4326 straight in as the window bounds -- no reprojection-
+before-windowing needed, same as dem.py/worldcover.py (and, since a
+source swap this session, soil.py too -- its original SoilGrids source
+was the one exception to this in the package, needing an Interrupted
+Goode Homolosine reprojection step before windowing; its replacement,
+OpenLandMap, does not).
 
 Nodata is NOT declared in the file's own GDAL metadata (confirmed live:
 `rasterio.open(...).nodata` reports `None`) -- so, unlike dem.py

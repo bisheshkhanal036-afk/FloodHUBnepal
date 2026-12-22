@@ -19,4 +19,24 @@ export default defineConfig({
     // detect changes by re-stat'ing files, which works over the mount.
     watch: { usePolling: true, interval: 300 },
   },
+  // Vitest reads its config from this same file (`vite.config.js`) when
+  // no separate vitest.config.js exists, per vitest's own recommended
+  // "share one config" setup -- avoids maintaining plugin/alias config
+  // twice. `test` is ignored by `vite build`/`vite dev`, read only by
+  // the `vitest` CLI itself.
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.js'],
+    css: false,
+    // Required for @testing-library/react's own automatic
+    // afterEach(cleanup) to actually register -- without a global
+    // `afterEach` present, rendered components from one test silently
+    // leak into the next test's DOM within the same file (caught live:
+    // AOIPanel.test.jsx's later tests found TWO "Select district"
+    // buttons, one from an uncleaned earlier render). Every test file
+    // still explicitly imports describe/it/expect/etc. from 'vitest'
+    // rather than relying on this for those -- `globals` only matters
+    // here for the cleanup hook testing-library itself registers.
+    globals: true,
+  },
 })

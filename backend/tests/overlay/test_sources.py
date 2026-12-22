@@ -6,6 +6,7 @@ import pytest
 from app.overlay.errors import OverlayValidationError
 from app.overlay.sources import (
     SUPPORTED_SOURCES,
+    raw_layer_for_source,
     register_source,
     registered_sources,
     resolve_criterion_raster,
@@ -279,3 +280,9 @@ def test_building_density_resolves_via_the_registry(test_aoi, monkeypatch):
     assert attribution == "fake building_density"
     assert warning is None
     assert (reclassified == 2).all()
+
+
+@pytest.mark.parametrize("source", ["dist_to_uploaded", "uploaded_raster"])
+def test_removed_upload_sources_are_rejected(test_aoi, source):
+    with pytest.raises(OverlayValidationError, match="unrecognized criterion source"):
+        raw_layer_for_source(test_aoi, source)

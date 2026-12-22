@@ -7,15 +7,102 @@
 // so "Draw area" never waits on either), and the area-cap / selection
 // summary text; MapView owns the actual map-canvas drawing/click
 // interactions.
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import shp from 'shpjs'
 import { listBasins, listDistricts } from '../api/client'
-import { AREA_CAP_KM2 } from '../lib/geo'
+import { AREA_CAP_KM2, approxPolygonAreaKm2, pointsToBbox } from '../lib/geo'
 import { SUPPORT_STATUS_COLORS, SUPPORT_STATUS_LABELS, DISTRICT_FILL_COLOR } from '../lib/colorRamp'
 import { useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 
+/** Every [lng, lat] vertex in a Polygon/MultiPolygon's own coordinates, regardless of nesting depth -- for a bbox, where point order/grouping doesn't matter. */
+function collectPoints(coordinates) {
+  const points = []
+  const visit = (coords) => {
+    if (typeof coords[0] === 'number') points.push(coords)
+    else coords.forEach(visit)
+  }
+  visit(coordinates)
+  return points
+}
+
+/** Sum of each polygon part's own exterior-ring area -- unlike collectPoints, area genuinely needs each ring kept separate and in order (the shoelace formula), not one flattened bag of points. */
+function polygonAreaKm2(geometry) {
+  if (geometry.type === 'Polygon') return approxPolygonAreaKm2(geometry.coordinates[0])
+  if (geometry.type === 'MultiPolygon') {
+    return geometry.coordinates.reduce((sum, poly) => sum + approxPolygonAreaKm2(poly[0]), 0)
+  }
+  return 0
+}
+
+/**
+ * Parses an uploaded AOI file into a GeoJSON Polygon/MultiPolygon
+ * geometry -- a plain .geojson/.json (JSON.parse, same trust level as
+ * every other client-side GeoJSON this app already reads) or a zipped
+ * Shapefile bundle (.zip containing .shp/.shx/.dbf, parsed client-side
+ * via shpjs). A raw .shp alone is deliberately NOT accepted: a Shapefile
+ * is a multi-file format (.shp/.shx/.dbf, usually .prj too) and a single
+ * file input can't hand over the sibling files without a zip wrapper.
+ * Takes only the FIRST polygon feature found -- an AOI is one shape, not
+ * a multi-feature layer.
+ */
+async function parseAOIFile(file) {
+  const name = file.name.toLowerCase()
+  let parsed
+  if (name.endsWith('.zip')) {
+    parsed = await shp(await file.arrayBuffer())
+  } else if (name.endsWith('.geojson') || name.endsWith('.json')) {
+    parsed = JSON.parse(await file.text())
+  } else {
+    throw new Error('Unsupported file type -- upload a .geojson/.json file, or a zipped Shapefile (.zip containing .shp/.shx/.dbf).')
+  }
+
+  // shpjs returns a FeatureCollection normally, or an ARRAY of them if the
+  // zip contained multiple layers -- take the first layer's first feature.
+  const collection = Array.isArray(parsed) ? parsed[0] : parsed
+  const feature =
+    collection.type === 'FeatureCollection'
+      ? collection.features[0]
+      : collection.type === 'Feature'
+        ? collection
+        : { type: 'Feature', geometry: collection }
+
+  const geometry = feature?.geometry
+  if (!geometry || (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')) {
+    throw new Error(`No usable Polygon/MultiPolygon geometry found (got ${geometry?.type || 'nothing'}).`)
+  }
+  return geometry
+}
+
 export default function AOIPanel() {
   const { state, dispatch } = useAppState()
+  const [importStatus, setImportStatus] = useState('idle') // idle | loading | error
+  const [importError, setImportError] = useState(null)
+
+  async function handleImportAOI(e) {
+    const file = e.target.files?.[0]
+    e.target.value = '' // so re-selecting the SAME file after fixing/replacing it still fires onChange
+    if (!file) return
+    setImportStatus('loading')
+    setImportError(null)
+    try {
+      const geometry = await parseAOIFile(file)
+      const areaKm2 = polygonAreaKm2(geometry)
+      if (areaKm2 > AREA_CAP_KM2) {
+        dispatch({
+          type: 'SET_AREA_WARNING',
+          message: `Imported area is approximately ${areaKm2.toFixed(1)} km², which exceeds the ${AREA_CAP_KM2} km² cap.`,
+        })
+        setImportStatus('idle')
+        return
+      }
+      dispatch({ type: 'SET_AOI', aoi: { bbox: pointsToBbox(collectPoints(geometry.coordinates)), polygon: geometry, source: 'upload' } })
+      setImportStatus('idle')
+    } catch (err) {
+      setImportError(err)
+      setImportStatus('error')
+    }
+  }
 
   function loadBasins() {
     dispatch({ type: 'BASINS_LOADING' })
@@ -70,7 +157,41 @@ export default function AOIPanel() {
       </div>
 
       {state.aoiMode === 'draw' && (
-        <p className="panel__hint">Click and drag on the map to draw a rectangular area (max {AREA_CAP_KM2} km²).</p>
+        <>
+          <div className="mode-toggle mode-toggle--sub">
+            <button
+              type="button"
+              className={`mode-toggle__button ${state.drawShape === 'rectangle' ? 'mode-toggle__button--active' : ''}`}
+              onClick={() => state.drawShape !== 'rectangle' && dispatch({ type: 'SET_DRAW_SHAPE', shape: 'rectangle' })}
+            >
+              Rectangle
+            </button>
+            <button
+              type="button"
+              className={`mode-toggle__button ${state.drawShape === 'polygon' ? 'mode-toggle__button--active' : ''}`}
+              onClick={() => state.drawShape !== 'polygon' && dispatch({ type: 'SET_DRAW_SHAPE', shape: 'polygon' })}
+            >
+              Polygon
+            </button>
+          </div>
+          {state.drawShape === 'rectangle' ? (
+            <p className="panel__hint">Click and drag on the map to draw a rectangular area (max {AREA_CAP_KM2} km²).</p>
+          ) : (
+            <>
+              <p className="panel__hint">
+                Click on the map to place each corner of a free-form area (max {AREA_CAP_KM2} km²). Click the first
+                point again to close it, or press Esc to cancel.
+              </p>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => dispatch({ type: 'REQUEST_FINISH_POLYGON' })}
+              >
+                Finish shape
+              </button>
+            </>
+          )}
+        </>
       )}
       {state.aoiMode === 'basin' && (
         <>
@@ -129,6 +250,31 @@ export default function AOIPanel() {
         </>
       )}
 
+      {/* Independent of the tabs above -- an alternative way to SET the
+          AOI (a 4th input path alongside draw/basin/district), not a
+          4th mode of its own: importing doesn't need a persistent "you
+          are now in import mode" state the way drawing/clicking a
+          basin does, it's a one-shot action that then behaves exactly
+          like any other AOI (source: 'upload', mirrored end to end in
+          MapView.jsx/AppStateContext.jsx alongside 'draw'). */}
+      <div className="aoi-import">
+        <label className="aoi-import__label" htmlFor="aoi-import-input">
+          Or import an AOI
+        </label>
+        <input
+          id="aoi-import-input"
+          type="file"
+          accept=".geojson,.json,.zip"
+          onChange={handleImportAOI}
+          disabled={importStatus === 'loading'}
+        />
+        <p className="panel__hint">GeoJSON (.geojson/.json), or a zipped Shapefile (.zip containing .shp/.shx/.dbf).</p>
+        {importStatus === 'loading' && <p className="panel__hint">Reading file…</p>}
+        {importStatus === 'error' && (
+          <ErrorNotice error={importError} fallback="Could not use that file as an AOI." />
+        )}
+      </div>
+
       {state.areaWarning && <p className="field-error">{state.areaWarning}</p>}
 
       {state.aoi && (
@@ -138,7 +284,11 @@ export default function AOIPanel() {
             ? `basin ${state.aoi.basinId} (level ${state.aoi.basinLevel})`
             : state.aoi.source === 'district'
               ? `district ${state.aoi.districtPcode}`
-              : 'drawn area'}
+              : state.aoi.source === 'upload'
+                ? 'imported area'
+                : state.aoi.polygon
+                  ? 'drawn polygon' // determined from the AOI's OWN polygon field, not the current drawShape toggle -- which may have been flipped since this AOI was actually drawn
+                  : 'drawn rectangle'}
           )
           <div className="aoi-summary__bbox">
             bbox: [{state.aoi.bbox.map((v) => v.toFixed(4)).join(', ')}]

@@ -231,15 +231,17 @@ SUPPORTED_SOURCES: tuple[str, ...] = registered_sources()
 
 
 def _raw_layer_for_source(
-    aoi: AOI, source: str, stream_threshold_cells: int | None = None
+    aoi: AOI,
+    source: str,
+    stream_threshold_cells: int | None = None,
 ) -> tuple[np.ndarray, AOIGrid, float, str, "str | None"]:
     """Returns (raw_array, grid, nodata, attribution, warning) for one
     registered `source` — the not-yet-reclassified physical layer.
 
     `stream_threshold_cells` is passed to every adapter uniformly (each
-    one accepts and ignores it via **_kwargs except `drainage_density`/
-    `hand` — see their own adapters above) rather than special-cased
-    here by source name, keeping this dispatch itself generic.
+    one that doesn't need it ignores it via **_kwargs -- see the built-in
+    adapters above) rather than special-cased here by source name,
+    keeping this dispatch itself generic.
     """
     try:
         fn = _REGISTRY[source]
@@ -248,6 +250,23 @@ def _raw_layer_for_source(
             f"unrecognized criterion source {source!r}; supported sources are {registered_sources()!r}"
         ) from None
     return fn(aoi, stream_threshold_cells=stream_threshold_cells)
+
+
+def raw_layer_for_source(
+    aoi: AOI,
+    source: str,
+    stream_threshold_cells: int | None = None,
+) -> tuple[np.ndarray, AOIGrid, float, str, "str | None"]:
+    """Public counterpart to `resolve_criterion_raster` that returns the
+    RAW physical layer (elevation in meters, distance in meters, TWI,
+    etc.) instead of the 1-5 reclassified one. Used by the research
+    pipeline (backend/scripts/build_basin_layers.py, scripts/v2/v2_build.py),
+    not by the web app itself. Thin wrapper around the same
+    `_raw_layer_for_source` dispatch `resolve_criterion_raster` itself
+    uses, so both ever registered-source-reachable paths agree by
+    construction on what a given source's raw layer even is.
+    """
+    return _raw_layer_for_source(aoi, source, stream_threshold_cells)
 
 
 def resolve_criterion_raster(
