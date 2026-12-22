@@ -157,6 +157,10 @@ Aayush Roka · Bishesh Khanal · Anuj Thapa
 
 To cite Khola, please reference this repository and the date you accessed it. A manuscript is in preparation.
 
+## License
+
+Released under the [MIT License](LICENSE). Third-party data keep their own licences.
+
 ## References
 
 1. Malczewski J (2006). GIS-based multicriteria decision analysis: a survey of the literature. *Int. J. Geographical Information Science* 20, 703–726. [doi](https://doi.org/10.1080/13658810600661508)
