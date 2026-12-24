@@ -16,7 +16,8 @@ This repository holds the **published website**: the built program, the district
 
 | To find | Go to |
 |---|---|
-| **Source code, methods, validation and limitations** | [{source}](https://github.com/{owner}/{source}) |
+| **Full explanation of the software and methods** | [How Khola works](https://github.com/{owner}/{source}/blob/launch/app/docs/how-it-works.md) |
+| **Source code, validation and limitations** | [{source}](https://github.com/{owner}/{source}) |
 | **Map layers** | {data_links} |
 | **Data credits and licences** | [DATA-LICENCES.txt](DATA-LICENCES.txt) |
 
@@ -24,7 +25,27 @@ This repository holds the **published website**: the built program, the district
 
 Choose an area of Nepal, combine map layers such as elevation, slope and height above nearest drainage, set their weights, and get a map in five susceptibility classes. You can compare it with recorded floods and the METEOR flood model, summarise it by area, population and buildings, and download it as GeoTIFF. Citizen Mode gives a plain-language result for places in the Kathmandu Valley, in English and Nepali.
 
-All calculations run in the visitor's browser. There is no server, account or database.
+## How it works
+
+```mermaid
+flowchart LR
+    A[Choose an area] --> B[Download only the<br/>layers for that area]
+    B --> C[Score each layer 1 to 5]
+    C --> D[Weighted sum]
+    D --> E[Map in five classes]
+    E --> F[Compare with recorded floods]
+    E --> G[Report and GeoTIFFs]
+```
+
+| Part | How it is done |
+|---|---|
+| **Where it runs** | In the visitor's browser. There is no server, account or database |
+| **Map and interface** | MapLibre GL JS and React |
+| **Map layers** | Compressed 30 m GeoTIFFs, prepared in Python and read in small pieces with geotiff.js |
+| **Terrain and water flow** | Google GEM-15 elevation, with slope, wetness, drainage and height above nearest drainage worked out from it |
+| **Class breaks** | Jenks natural breaks from the chosen area, or quantiles, equal intervals or typed values |
+| **Weights** | Equal, typed in, or from the analytic hierarchy process (AHP) with a consistency check |
+| **Checking** | Success-rate curve and its AUC against recorded floods |
 
 > [!IMPORTANT]
 > Khola shows which places are more flood-prone than others in the chosen area. It does not predict flood probability, depth or timing. **It is not a flood warning service, and it has not been peer reviewed.**

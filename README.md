@@ -17,6 +17,7 @@ Choose an area, combine terrain, river, rainfall and land-surface data, and chec
 [Features](#features) ·
 [Methods](#methods) ·
 [Data](#data) ·
+[Technology](#technology) ·
 [Validation](#validation) ·
 [Limitations](#limitations) ·
 [Run it](#run-it) ·
@@ -84,6 +85,21 @@ This repository holds both versions of Khola. The one [online](https://bisheshkh
 | NDVI and recent rainfall | No | Yes |
 | Automatic class breaks | From land inside the area only | From the box around the area |
 | Tied scores in the AUC | Shared evenly | Counted in map order |
+
+## Technology
+
+The online version has no server. The map layers are prepared once in Python and stored as compressed GeoTIFFs on GitHub Pages. The visitor's browser downloads only the parts it needs and does all the calculations itself.
+
+| Part | Built with |
+|---|---|
+| Interface | React, Vite |
+| Map | MapLibre GL JS |
+| Raster files and coordinates | geotiff.js, Proj4js |
+| Classes, AHP, map, AUC, report | Khola's own JavaScript, in a background web worker |
+| Preparing the layers | Python with Rasterio, NumPy, SciPy, GeoPandas and pysheds |
+| Server version | FastAPI, Docker |
+
+**[How Khola works](docs/how-it-works.md)** explains the full process: how each layer is made, the formulas, a worked example and the known weaknesses.
 
 ## Data
 
