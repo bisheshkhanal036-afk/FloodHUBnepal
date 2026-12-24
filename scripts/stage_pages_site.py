@@ -94,8 +94,8 @@ Soil (soil_infiltration)
   OpenLandMap, CC BY-SA 4.0. This layer is offered under CC BY-SA 4.0 as well.
 Rainfall (precipitation_chirps)
   CHIRPS 2.0, public domain.
-Flood hazard (flood_hazard_meteor)
-  METEOR Project, ODbL 1.0. This layer is offered under the ODbL as well.
+Flood hazard (flood_hazard_meteor, meteor/)
+  METEOR Project, ODbL 1.0. Both are offered under the ODbL as well.
 Districts (places/districts)
   OCHA/HDX "Nepal - Subnational Administrative Boundaries" (COD-AB), Survey Department of Nepal
   and the UN Resident Coordinator's Office, CC BY-IGO, https://data.humdata.org/dataset/cod-ab-npl
@@ -215,6 +215,8 @@ def missing_data(data: Path, manifest: dict) -> list[str]:
         for event in events:
             names += [f"floods/{event['key']}.geojson"]
             names += [f"layers/observed_{event['key']}/{r}.tif" for r in regions]
+    if not any((data / "meteor").rglob("*.png")):
+        names += ["meteor/ (run backend/scripts/make_meteor_tiles.py)"]
     return [n for n in dict.fromkeys(names) if not (data / n).is_file() or not (data / n).stat().st_size]
 
 

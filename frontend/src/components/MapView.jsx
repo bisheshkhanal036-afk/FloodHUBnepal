@@ -16,7 +16,7 @@ import {
   getValidationExtentGeoJSON,
   listValidationEvents,
 } from '../api/client'
-import { METEOR_FLOOD_NAME, METEOR_FLOOD_RETURN_PERIOD, METEOR_FLOOD_TYPE } from '../config/meteorFlood'
+import { METEOR_FLOOD_NAME, METEOR_FLOOD_RETURN_PERIOD, METEOR_FLOOD_TYPE, METEOR_TILES } from '../config/meteorFlood'
 import { hazardClassColor, riskValueToRgb, SUPPORT_STATUS_COLORS, DISTRICT_FILL_COLOR } from '../lib/colorRamp'
 import {
   AREA_CAP_KM2,
@@ -184,16 +184,30 @@ const toFeature = (geometry, properties = {}) => ({ type: 'Feature', properties,
 // criterion itself would use, rather than letting the two silently
 // diverge across 30 possible combinations.
 const METEOR_FLOOD_ATTRIBUTION =
-  'METEOR Project flood hazard maps (Fathom global flood hazard framework) — Open Data Commons Open Database License (ODbL)'
+  'METEOR Project / Fathom (ODbL)'
 
-// Tiles come through this app's own backend because METEOR's server sends no
-// CORS headers, which MapLibre needs to read tile pixels.
-const METEOR_FLOOD_TILES = [
-  `${API_BASE_URL}/api/overlay/meteor_flood_tile/${METEOR_FLOOD_TYPE}/${METEOR_FLOOD_RETURN_PERIOD}/{z}/{x}/{y}.png`,
-]
+// METEOR's server sends no CORS headers, which MapLibre needs to read tile pixels, so its tiles
+// come through this app's own backend. The browser version has its own tiles instead.
+const METEOR_FLOOD_TILES = import.meta.env.VITE_NO_SERVER
+  ? {
+      ...METEOR_TILES,
+      tiles: [`${new URL(`${import.meta.env.BASE_URL}browser-data/nepal/meteor/`, window.location.href).href}{z}/{x}/{y}.png`],
+    }
+  : {
+      tileSize: 256,
+      tiles: [`${API_BASE_URL}/api/overlay/meteor_flood_tile/${METEOR_FLOOD_TYPE}/${METEOR_FLOOD_RETURN_PERIOD}/{z}/{x}/{y}.png`],
+    }
 
 const METEOR_FLOOD_SOURCE = 'meteor-flood'
 const METEOR_FLOOD_LAYER = 'meteor-flood'
+
+/** METEOR's map goes directly above the susceptibility map, which would otherwise hide it. */
+function raiseMeteorFlood(map) {
+  const ids = map.getStyle().layers.map((l) => l.id)
+  const risk = ids.indexOf(RISK_SURFACE_LAYER)
+  if (risk < 0 || ids.indexOf(METEOR_FLOOD_LAYER) < 0 || ids[risk + 1] === METEOR_FLOOD_LAYER) return
+  map.moveLayer(METEOR_FLOOD_LAYER, ids[risk + 1])
+}
 
 /** A map control: `content` (a select or label) followed by a show/hide button. */
 class ToggleControl {
@@ -532,8 +546,7 @@ export default function MapView() {
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
     map.addControl(basemapControl(dispatch, stateRef.current), 'top-left')
-    // METEOR's tiles are fetched through the server.
-    if (!import.meta.env.VITE_NO_SERVER) map.addControl(meteorFloodControl(dispatch, stateRef.current), 'top-left')
+    map.addControl(meteorFloodControl(dispatch, stateRef.current), 'top-left')
     eventSelectRef.current = createSelect(
       (event) => dispatch({ type: 'SET_VALIDATION_EVENT', event }),
       'Real observed flood event to overlay'
@@ -658,8 +671,7 @@ export default function MapView() {
     whenReady(map, () => {
       map.addSource(METEOR_FLOOD_SOURCE, {
         type: 'raster',
-        tiles: METEOR_FLOOD_TILES,
-        tileSize: 256,
+        ...METEOR_FLOOD_TILES,
         attribution: METEOR_FLOOD_ATTRIBUTION,
       })
       map.addLayer(
@@ -667,7 +679,7 @@ export default function MapView() {
           id: METEOR_FLOOD_LAYER,
           type: 'raster',
           source: METEOR_FLOOD_SOURCE,
-          paint: { 'raster-opacity': 0.7 },
+          paint: { 'raster-opacity': 0.85, 'raster-resampling': 'nearest' },
           layout: { visibility: visibility(stateRef.current.meteorFloodVisible) },
         },
         firstOverlayId(map)
@@ -680,7 +692,10 @@ export default function MapView() {
   // property flip, same shape as the basemap visibility effect above. ---
   useEffect(() => {
     const map = mapRef.current
-    whenReady(map, () => setVisible(map, [METEOR_FLOOD_LAYER], state.meteorFloodVisible))
+    whenReady(map, () => {
+      setVisible(map, [METEOR_FLOOD_LAYER], state.meteorFloodVisible)
+      raiseMeteorFlood(map)
+    })
   }, [state.meteorFloodVisible])
 
   // --- real observed flood-extent overlay: fetch the events list once,
@@ -901,6 +916,7 @@ export default function MapView() {
           layout: { visibility: visibility(stateRef.current.riskSurfaceVisible) },
           paint: { 'raster-opacity': 0.75 },
         })
+        raiseMeteorFlood(map)
       })
     }
 

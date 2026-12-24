@@ -32,6 +32,7 @@
 // substance, just without a paper trail attached to the sentence itself
 // -- a front door, not a bibliography.
 import { ADDITIONAL_SOURCE_CREDITS, SOURCE_ATTRIBUTIONS, TEAM_CREDITS } from '../config/attribution'
+import Feedback from './Feedback'
 import { useHeroScrollScale } from '../lib/useHeroScrollScale'
 import { useScrollZoom } from '../lib/useScrollZoom'
 import BrandMark from './BrandMark'
@@ -256,6 +257,7 @@ export default function LandingPage({ onLaunch }) {
 
       <footer className="landing__footer">
         <span>Khola — Nepal</span>
+        <Feedback />
         <button type="button" className="link-button" onClick={onLaunch}>
           Launch tool →
         </button>

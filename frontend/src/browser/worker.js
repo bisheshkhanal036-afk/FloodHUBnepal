@@ -267,7 +267,7 @@ async function buildings({ cacheKey, z, x, y }) {
   return (await loadBuildings())(map, z, x, y)
 }
 
-const METHODS = { buildings, breaks, compute, report, shelters, matches, validate: validateMap, meteor, citizen }
+const METHODS = { buildings, breaks, compute, report, shelters, matches, validate: validateMap, meteor, citizen, preloadCitizen: loadPilot }
 
 self.onmessage = async ({ data: { id, method, args, dataUrl } }) => {
   base = dataUrl

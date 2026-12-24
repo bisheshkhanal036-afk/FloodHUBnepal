@@ -224,3 +224,6 @@ export function absoluteDataUrl(relativeUrl) {
 export function assessLocation({ lat, lon, lang = 'en' }) {
   return postJson('/api/citizen/assess', { lat, lon, lang })
 }
+
+/** Only the browser version has something to download first. */
+export const preloadCitizen = () => {}

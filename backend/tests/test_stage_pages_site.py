@@ -45,6 +45,7 @@ def made(tmp_path, monkeypatch):
     write(data / "buildings" / "r0.json", "{}")
     write(data / "buildings" / "points.json", json.dumps({"block_cells": 256, "blocks": ["0_0"]}))
     write(data / "buildings" / "points" / "0_0.bin", b"x")
+    write(data / "meteor" / "4" / "11" / "6.png", b"x")
     return site, data, tmp_path / "out"
 
 

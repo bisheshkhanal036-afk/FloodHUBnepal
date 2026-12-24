@@ -18,7 +18,8 @@
 // Only this view's own chrome (buttons, headings) is translated here.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
-import { assessLocation } from '../api/client'
+import { assessLocation, preloadCitizen } from '../api/client'
+import Feedback from './Feedback'
 
 // Kathmandu Valley pilot area -- must match
 // backend/app/citizen/service.py's PILOT_BBOX.
@@ -101,6 +102,8 @@ export default function CitizenView({ onBack }) {
   const mapRef = useRef(null)
   const markerRef = useRef(null)
   const t = UI[lang]
+
+  useEffect(() => { preloadCitizen() }, [])
 
   // --- map -----------------------------------------------------------
   useEffect(() => {
@@ -356,6 +359,7 @@ export default function CitizenView({ onBack }) {
               <p className="citizen__experimental">{result.experimental_notice}</p>
             </>
           )}
+          <Feedback lang={lang} />
         </aside>
       </div>
     </div>

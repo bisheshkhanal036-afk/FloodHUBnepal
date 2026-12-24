@@ -136,3 +136,6 @@ export const getValidationExtentGeoJSON = (event) =>
   fetchJson(new URL(`floods/${encodeURIComponent(event)}.geojson`, DATA_URL), 'validation_event_not_found')
 export const compareToMeteor = (payload) => run('meteor', payload)
 export const assessLocation = (payload) => run('citizen', payload)
+
+/** Starts the valley's download (about 5 MB) before the first tap. A failure shows at the tap, which tries again. */
+export const preloadCitizen = () => run('preloadCitizen', {}).catch(() => {})

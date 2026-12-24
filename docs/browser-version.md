@@ -48,6 +48,9 @@ $env:BASINS_LEV09_SHAPEFILE_PATH = "$work\basinatlas_nepal_lev09.gpkg"
 & $py backend\scripts\pack_browser_site.py --tiles "$work\tiles" --census "$work\npl_admpop_adm2_2023.csv" --out "$work\nepal" `
     --skip-events nepal_bipad_flood_points nepal_2024_west_eosrs nepal_2024_west_mbrsc
 
+# The picture of METEOR's flood model
+& $py backend\scripts\make_meteor_tiles.py --source "$work\src\meteor\FD_1in100.tif" --out "$work\nepal\meteor"
+
 # The site
 cd frontend
 npx vite build -c vite.browser.config.js --outDir "$work\build" --emptyOutDir

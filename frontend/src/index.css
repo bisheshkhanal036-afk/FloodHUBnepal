@@ -1978,7 +1978,7 @@ input[type='radio'] {
    ScaleControl/CoordinateReadoutControl (bottom-left) all leave free. */
 .meteor-flood-legend {
   position: absolute;
-  bottom: var(--space-4);
+  bottom: 3.25rem; /* above the map's credits */
   right: var(--space-4);
   z-index: 10;
   background: var(--color-panel);
@@ -2003,7 +2003,17 @@ input[type='radio'] {
   max-width: 110px;
 }
 
+.meteor-flood-legend__depths { margin: 0; padding: 0; list-style: none; text-align: left; line-height: 1.7; }
+.meteor-flood-legend__depths span {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
 .meteor-flood-legend__attribution {
+  max-width: 190px;
   margin: 0.3rem 0 0;
 }
 
@@ -2845,8 +2855,13 @@ input[type='radio'] {
   margin: 0;
 }
 
+.feedback { margin: 0; font-size: var(--text-sm); line-height: 1.6; color: var(--color-text-muted); }
+.feedback a { color: var(--color-primary); font-weight: 600; }
+
 .landing__footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
   max-width: 84rem;
