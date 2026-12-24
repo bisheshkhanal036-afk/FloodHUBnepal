@@ -5,6 +5,7 @@ type: software
 version: 1.0.0
 date-released: 2026-12-24
 license: MIT
+doi: 10.5281/zenodo.25592973
 url: https://bisheshkhanal036-afk.github.io/khola/
 repository-code: https://github.com/bisheshkhanal036-afk/FloodHUBnepal
 authors:

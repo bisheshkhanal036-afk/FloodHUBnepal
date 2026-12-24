@@ -31,7 +31,7 @@ All calculations run in the visitor's browser. There is no server, account or da
 
 ## Cite
 
-> Khanal, B., Roka, A., & Thapa, A. (2026). *Khola: flood susceptibility mapping for Nepal in the browser* (Version 1.0.0) [Computer software]. https://{owner}.github.io/{name}/
+> Khanal, B., Roka, A., & Thapa, A. (2026). *Khola: flood susceptibility mapping for Nepal in the browser* (Version 1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25592973
 
 ## Licence
 

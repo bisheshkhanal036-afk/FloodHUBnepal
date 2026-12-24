@@ -2878,6 +2878,29 @@ input[type='radio'] {
 .feedback { margin: 0; font-size: var(--text-sm); line-height: 1.6; color: var(--color-text-muted); }
 .feedback a { color: var(--color-primary); font-weight: 600; }
 
+.contact-button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4em; color: var(--color-text); }
+.landing__actions { display: flex; gap: var(--space-2); }
+.mode-select__bar { display: flex; align-items: center; justify-content: space-between; }
+.contact ul { list-style: none; margin: var(--space-4) 0; padding: 0; display: grid; gap: var(--space-3); }
+.contact li { line-height: 1.5; overflow-wrap: anywhere; }
+.contact a { color: var(--color-primary); }
+@media (max-width: 720px) { .contact-button__label { display: none; } }
+
+.cite {
+  flex: 1 0 100%;
+  margin-bottom: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+}
+.cite h3 { margin: 0 0 var(--space-2); font-size: 1rem; }
+.cite p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.cite a { color: var(--color-primary); }
+.cite .cite__more { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; margin-top: var(--space-2); color: var(--color-text-muted); }
+
 .landing__footer {
   display: flex;
   flex-wrap: wrap;
@@ -3499,4 +3522,12 @@ input[type='radio'] {
   .credit-card__linkedin { display: inline-flex; align-items: center; min-height: 2.75rem; }
 
   .aoi-import input::file-selector-button { min-height: 2.5rem; }
+}
+
+/* Room for the Contact button in the narrow phone headers. */
+@media (max-width: 480px) {
+  .landing__nav { padding: var(--space-4); }
+  .landing__actions .button { padding: 0.6rem 0.75rem; white-space: nowrap; }
+  .citizen__bar { gap: 8px; padding: 10px 12px; }
+  .citizen__back, .citizen__lang { padding: 7px 9px; }
 }

@@ -33,9 +33,11 @@
 // -- a front door, not a bibliography.
 import { ADDITIONAL_SOURCE_CREDITS, SOURCE_ATTRIBUTIONS, TEAM_CREDITS } from '../config/attribution'
 import Feedback from './Feedback'
+import HowToCite from './HowToCite'
 import { useHeroScrollScale } from '../lib/useHeroScrollScale'
 import { useScrollZoom } from '../lib/useScrollZoom'
 import BrandMark from './BrandMark'
+import ContactButton from './ContactButton'
 import HeroGraphic from './HeroGraphic'
 import Logo from './Logo'
 
@@ -112,9 +114,12 @@ export default function LandingPage({ onLaunch }) {
           <Logo size={28} />
           <BrandMark variant="nav" />
         </div>
-        <button type="button" className="button button--ghost" onClick={onLaunch}>
-          Launch tool →
-        </button>
+        <div className="landing__actions">
+          <ContactButton className="button button--ghost" iconOnly="phone" />
+          <button type="button" className="button button--ghost" onClick={onLaunch}>
+            Launch tool →
+          </button>
+        </div>
       </header>
 
       <HeroSection>
@@ -256,7 +261,8 @@ export default function LandingPage({ onLaunch }) {
       </ZoomSection>
 
       <footer className="landing__footer">
-        <span>Khola — Nepal</span>
+        <HowToCite />
+        <span>© 2026 Bishesh Khanal, Aayush Roka and Anuj Thapa</span>
         <Feedback />
         <button type="button" className="link-button" onClick={onLaunch}>
           Launch tool →

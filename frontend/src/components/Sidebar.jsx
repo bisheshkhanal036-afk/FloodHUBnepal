@@ -18,6 +18,7 @@ import AboutModal from './AboutModal'
 import AOIPanel from './AOIPanel'
 import CriteriaPanel from './CriteriaPanel'
 import BrandMark from './BrandMark'
+import ContactButton from './ContactButton'
 import Logo from './Logo'
 import StepSection from './StepSection'
 import WeightingPanel from './WeightingPanel'
@@ -124,6 +125,7 @@ export default function Sidebar({ onBackToLanding }) {
           </span>
         </button>
         <div className="sidebar__header-actions">
+          <ContactButton className="theme-toggle" iconOnly="always" />
           <button
             type="button"
             className="theme-toggle"

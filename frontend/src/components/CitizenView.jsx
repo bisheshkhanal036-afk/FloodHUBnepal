@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import { assessLocation, preloadCitizen } from '../api/client'
+import ContactButton from './ContactButton'
 import Feedback from './Feedback'
 
 // Kathmandu Valley pilot area -- must match
@@ -231,6 +232,7 @@ export default function CitizenView({ onBack }) {
           <h1>{t.title}</h1>
           <p>{t.subtitle}</p>
         </div>
+        <ContactButton lang={lang} className="citizen__lang" iconOnly="phone" />
         <button
           type="button"
           className="citizen__lang"

@@ -11,7 +11,7 @@ Choose an area, combine terrain, river, rainfall and land-surface data, and chec
 [![Use Khola](https://img.shields.io/badge/Use_Khola-online-1f7a8c)](https://bisheshkhanal036-afk.github.io/khola/)
 [![Code licence: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE)
 [![Data licences](https://img.shields.io/badge/data-see_licences-lightgrey)](DATA-LICENCES.txt)
-[![Cite](https://img.shields.io/badge/cite-CITATION.cff-orange)](CITATION.cff)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25592973-orange)](https://doi.org/10.5281/zenodo.25592973)
 
 [Use it](https://bisheshkhanal036-afk.github.io/khola/) ·
 [Features](#features) ·
@@ -202,7 +202,7 @@ An [earlier demo](https://bisheshkhanal036-afk.github.io/FloodHUBnepal/) with fi
 
 ## Cite
 
-> Khanal, B., Roka, A., & Thapa, A. (2026). *Khola: flood susceptibility mapping for Nepal in the browser* (Version 1.0.0) [Computer software]. https://bisheshkhanal036-afk.github.io/khola/
+> Khanal, B., Roka, A., & Thapa, A. (2026). *Khola: flood susceptibility mapping for Nepal in the browser* (Version 1.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25592973
 
 The same details are in [CITATION.cff](CITATION.cff). Please also credit the [sources of the data](DATA-LICENCES.txt) you use.
 

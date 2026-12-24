@@ -1,4 +1,5 @@
 import { CRITERIA } from '../config/criteria'
+import ContactButton from './ContactButton'
 import { BROWSER_TOO_OLD, canWriteMaps } from '../lib/browserSupport'
 
 // The fork between Citizen Mode and the researcher tool.
@@ -13,9 +14,12 @@ import { BROWSER_TOO_OLD, canWriteMaps } from '../lib/browserSupport'
 export default function ModeSelect({ onCitizen, onResearcher, onBack }) {
   return (
     <div className="mode-select">
-      <button type="button" className="mode-select__back" onClick={onBack}>
-        ← Back
-      </button>
+      <div className="mode-select__bar">
+        <button type="button" className="mode-select__back" onClick={onBack}>
+          ← Back
+        </button>
+        <ContactButton className="button button--ghost" />
+      </div>
 
       {import.meta.env.VITE_NO_SERVER && !canWriteMaps() && (
         <p className="field-error" role="alert">{BROWSER_TOO_OLD}</p>
