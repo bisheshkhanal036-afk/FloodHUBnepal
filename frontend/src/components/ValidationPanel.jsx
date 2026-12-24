@@ -13,7 +13,7 @@ import { useEffect } from 'react'
 import { listValidationEvents, validateRiskSurface } from '../api/client'
 import { aucQuality } from '../lib/aucQuality'
 import { formatFraction } from '../lib/formatFraction'
-import { surfaceRequest, useAppState } from '../state/AppStateContext'
+import { newRequestId, surfaceRequest, useAppState } from '../state/AppStateContext'
 import AttributionList from './AttributionList'
 import ErrorNotice from './ErrorNotice'
 import FrequencyRatioChart from './FrequencyRatioChart'
@@ -42,6 +42,21 @@ export default function ValidationPanel() {
 
   const { status, result, error } = state.validation
 
+  // If matching failed, `matches` is null and any event can still be tried.
+  const matches = state.validationMatches.result
+  const matching = state.validationMatches.status === 'loading' && !state.validationEventPicked
+  const overlaps = !matches || matches.some((match) => match.key === state.selectedValidationEvent)
+  let matchHint = null
+  if (matching) matchHint = 'Finding the flood events that overlap this area…'
+  else if (matches?.length === 0) matchHint = 'No recorded flood event overlaps this area, so it can’t be validated.'
+  else if (!overlaps) matchHint = 'This event has no recorded flooding in this area. Choose one marked “overlaps this area”.'
+  else if (matches && !state.validationEventPicked) {
+    matchHint =
+      matches.length === 1
+        ? 'Selected automatically: the only recorded event that overlaps this area.'
+        : `Selected automatically: the largest overlap of ${matches.length} recorded events in this area.`
+  }
+
   async function handleValidate() {
     if (!state.selectedValidationEvent) return
     // Same double-click/double-Enter guard ReportPanel's own
@@ -49,19 +64,20 @@ export default function ValidationPanel() {
     // already blocks this, this just closes the gap before that
     // re-render lands.
     if (status === 'loading') return
-    dispatch({ type: 'VALIDATION_LOADING' })
+    const requestId = newRequestId()
+    dispatch({ type: 'VALIDATION_LOADING', requestId })
     try {
       const request = { ...surfaceRequest(state), event: state.selectedValidationEvent }
-      dispatch({ type: 'VALIDATION_LOADED', result: await validateRiskSurface(request) })
+      dispatch({ type: 'VALIDATION_LOADED', requestId, result: await validateRiskSurface(request) })
     } catch (err) {
-      dispatch({ type: 'VALIDATION_ERROR', error: err })
+      dispatch({ type: 'VALIDATION_ERROR', requestId, error: err })
     }
   }
 
   return (
     <div className="validation-panel">
       <p className="panel__hint">
-        Checks this risk surface against a real, satellite-observed flood extent — not another model's estimate.
+        Checks this map against a real, satellite-observed flood extent — not another model's estimate.
       </p>
 
       {state.validationEvents.status === 'loading' && <p className="panel__hint">Loading available events…</p>}
@@ -89,15 +105,17 @@ export default function ValidationPanel() {
               {state.validationEvents.list.map((ev) => (
                 <option key={ev.key} value={ev.key}>
                   {ev.label}
+                  {matches?.some((match) => match.key === ev.key) ? ' — overlaps this area' : ''}
                 </option>
               ))}
             </select>
           </div>
+          {matchHint && <p className="panel__hint">{matchHint}</p>}
 
           <button
             type="button"
             className="compute-button"
-            disabled={status === 'loading' || !state.selectedValidationEvent}
+            disabled={status === 'loading' || !state.selectedValidationEvent || matching || !overlaps}
             onClick={handleValidate}
           >
             {status === 'loading' ? 'Validating…' : result ? 'Re-validate' : 'Validate'}
@@ -126,11 +144,16 @@ export default function ValidationPanel() {
           <SuccessRateChart curve={result.curve} />
 
           <p className="panel__hint">
-            <strong>Frequency ratio</strong>: of each hazard class's own pixels, what fraction really flooded — a
-            well-behaved risk surface should show this increasing from Very Low to Very High.
+            <strong>Flooded share by class</strong>: of each hazard class's own pixels, what fraction really flooded — a
+            well-behaved map should show this increasing from Very Low to Very High.
           </p>
           <FrequencyRatioChart byClass={result.frequency_ratio} monotonic={result.monotonic} />
 
+          {result.attribution.some((a) => a.includes('non-commercial')) && (
+            <p className="panel__hint">
+              This flood outline is for non-commercial use only (CC BY-NC 4.0). The same applies to anything you make from it.
+            </p>
+          )}
           <AttributionList items={result.attribution} />
         </div>
       )}

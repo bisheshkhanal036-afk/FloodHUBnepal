@@ -1,0 +1,18 @@
+# Serves the built site and passes API calls to the backend. Caddy gets and
+# renews the HTTPS certificate for SITE_ADDRESS by itself.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+
+	@backend path /api/* /health
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+}

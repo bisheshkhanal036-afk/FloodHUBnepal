@@ -15,7 +15,7 @@ import {
   criteriaByCluster,
 } from '../config/criteria'
 import { equalMatrix, resizeMatrix } from '../lib/ahpMatrix'
-import { IDLE_BREAKS, defaultClassificationEntry } from '../lib/classification'
+import { IDLE_BREAKS, defaultClassificationEntry, isIncreasing } from '../lib/classification'
 import { DEFAULT_RISK_COLOR_SCHEME } from '../lib/colorRamp'
 
 const AppStateContext = createContext(null)
@@ -26,7 +26,28 @@ const LOADING = { ...IDLE, status: 'loading' }
 const loaded = (result) => ({ status: 'loaded', result, error: null })
 const failed = (error) => ({ status: 'error', result: null, error })
 
+/**
+ * Marks one request to the backend. Its LOADING action stores the id, and the answer (or
+ * error) is only accepted while that id is still there: a newer request, area or choice of
+ * criteria replaces or clears it, so a late answer can never appear beside another map.
+ */
+let lastRequestId = 0
+export const newRequestId = () => ++lastRequestId
+const isCurrent = (slot, action) => action.requestId != null && slot?.requestId === action.requestId
+
 const IDLE_OVERLAY = { ...IDLE, criteriaUsed: null, weightsUsed: null, progressLog: [] }
+
+/** No map, and nothing that was worked out from one. */
+const NO_MAP = {
+  overlay: IDLE_OVERLAY,
+  report: IDLE,
+  reportOverlayVisible: false,
+  buildingsLayerVisible: false,
+  shelters: IDLE,
+  sheltersLayerVisible: false,
+  validation: IDLE,
+  meteorComparison: IDLE,
+}
 
 const equalClusterMatrix = () => ({ items: CANONICAL_CLUSTERS, matrix: equalMatrix(CANONICAL_CLUSTERS.length) })
 
@@ -56,7 +77,8 @@ function initialTheme() {
 // result could otherwise be shown as if current). Same
 // localStorage-with-a-try/catch-fallback shape THEME_STORAGE_KEY already
 // established above, applied to a second, versioned key.
-const FLOW_STORAGE_KEY = 'flood-risk-flow-v1'
+// v2: classes come from the chosen area, so classes saved before that are dropped.
+const FLOW_STORAGE_KEY = 'flood-risk-flow-v2'
 const FLOW_STORAGE_FIELDS = [
   'aoiMode',
   'drawShape',
@@ -119,7 +141,12 @@ function applyPersistedFlowState(defaults, persisted) {
   // enabled after the restore above, so a stale entry for an
   // unchecked/removed criterion can never linger in state.
   if (isObject(persisted.classification)) {
-    next.classification = keepEnabled(persisted.classification)
+    // A request that was running when the page closed never answers, so it is asked again.
+    next.classification = Object.fromEntries(
+      Object.entries(keepEnabled(persisted.classification)).map(([id, entry]) => [
+        id, entry?.fetch?.status === 'loading' ? { ...entry, fetch: IDLE_BREAKS } : entry,
+      ])
+    )
   }
   if (isObject(persisted.manualWeights)) {
     next.manualWeights = keepEnabled(persisted.manualWeights)
@@ -321,10 +348,12 @@ function initialState() {
     // accuracy (see backend/app/overlay/meteor_comparison.py's own
     // docstring). Same shape/reset trigger as `validation`.
     meteorComparison: IDLE,
+    // The events that overlap the current AOI, largest overlap first
+    // (useValidationEventMatches.js).
+    validationMatches: IDLE,
     // Which event's key (from validationEvents.list) the picker is
-    // currently set to -- persists across computes/resets, same
-    // reasoning riskColorScheme above already documents (a user's
-    // choice here almost certainly should stick, not silently revert).
+    // currently set to. Set automatically to the best match for each new
+    // AOI, unless the user has picked one for that AOI themselves.
     // Shared by both ValidationPanel's own event dropdown AND
     // MapView.jsx's event picker (the map-corner overlay
     // toggle, same UI slot the METEOR control already occupies) -- one
@@ -332,6 +361,7 @@ function initialState() {
     // and picking which event's real extent to see on the map are
     // never allowed to silently disagree.
     selectedValidationEvent: null,
+    validationEventPicked: false,
     // The real observed flood-extent overlay's own visibility -- off by
     // default, same as meteorFloodVisible above, since it's an opt-in
     // reference layer, not part of the base map.
@@ -398,7 +428,7 @@ function withCriteria(state, criteriaEnabled, classification) {
     classification,
     ahpMatrices: resyncWithinClusterMatrices(state.ahpMatrices, criteriaEnabled),
     manualWeights: resyncManualWeights(state.manualWeights, criteriaEnabled),
-    overlay: IDLE_OVERLAY,
+    ...NO_MAP,
   }
 }
 
@@ -443,7 +473,9 @@ function reducer(state, action) {
         aoi: action.aoi,
         areaWarning: null,
         classification: resetClassificationForCheckedCriteria(state.criteriaEnabled),
-        overlay: IDLE_OVERLAY,
+        ...NO_MAP,
+        validationMatches: IDLE,
+        validationEventPicked: false,
       }
 
     case 'CLEAR_AOI':
@@ -453,7 +485,9 @@ function reducer(state, action) {
         selectedBasinId: null,
         selectedDistrictPcode: null,
         classification: {},
-        overlay: IDLE_OVERLAY,
+        ...NO_MAP,
+        validationMatches: IDLE,
+        validationEventPicked: false,
       }
 
     case 'SET_AREA_WARNING':
@@ -563,15 +597,25 @@ function reducer(state, action) {
 
     case 'CLASSIFICATION_BREAKS_LOADING':
       return updateClassification(state, action.id, (entry) => ({
-        fetch: { ...entry.fetch, status: 'loading', error: null },
+        fetch: { ...entry.fetch, status: 'loading', error: null, requestId: action.requestId },
       }))
 
     case 'CLASSIFICATION_BREAKS_LOADED':
-      return updateClassification(state, action.id, () => ({
-        fetch: { status: 'loaded', error: null, ...action.data },
-      }))
+      if (!isCurrent(state.classification[action.id]?.fetch, action)) return state
+      // The method may have changed while the breaks were on their way; 'manual' has none.
+      return updateClassification(state, action.id, (entry) => {
+        const found = action.data[entry.method]
+        // A layer that hardly varies here cannot be split into five classes.
+        const tooUniform = !!found && !isIncreasing(found)
+        return {
+          fetch: { status: 'loaded', error: null, ...action.data, tooUniform },
+          method: tooUniform ? 'manual' : entry.method,
+          breaks: tooUniform ? entry.breaks : found ?? entry.breaks,
+        }
+      })
 
     case 'CLASSIFICATION_BREAKS_ERROR':
+      if (!isCurrent(state.classification[action.id]?.fetch, action)) return state
       return updateClassification(state, action.id, (entry) => ({
         fetch: { ...entry.fetch, status: 'error', error: action.error },
       }))
@@ -621,14 +665,8 @@ function reducer(state, action) {
     case 'OVERLAY_LOADING':
       return {
         ...state,
-        overlay: { ...IDLE_OVERLAY, status: 'loading' },
-        report: IDLE,
-        reportOverlayVisible: false,
-        buildingsLayerVisible: false,
-        shelters: IDLE,
-        sheltersLayerVisible: false,
-        validation: IDLE,
-        meteorComparison: IDLE,
+        ...NO_MAP,
+        overlay: { ...IDLE_OVERLAY, status: 'loading', requestId: action.requestId },
       }
     // Real, backend-sent progress messages (POST /api/overlay/compute/
     // stream -- see api/client.js's computeOverlayStream and backend/
@@ -638,35 +676,42 @@ function reducer(state, action) {
     // cleared) through LOADED/ERROR below so the finished log stays
     // visible -- only OVERLAY_LOADING resets it, for the next compute.
     case 'OVERLAY_PROGRESS':
+      if (!isCurrent(state.overlay, action)) return state
       return { ...state, overlay: { ...state.overlay, progressLog: [...state.overlay.progressLog, action.message] } }
     case 'OVERLAY_LOADED': {
+      if (!isCurrent(state.overlay, action)) return state
       const { result, criteriaUsed, weightsUsed } = action
       return { ...state, overlay: { ...state.overlay, ...loaded(result), criteriaUsed, weightsUsed } }
     }
     case 'OVERLAY_ERROR':
+      if (!isCurrent(state.overlay, action)) return state
       return { ...state, overlay: { ...IDLE_OVERLAY, ...failed(action.error), progressLog: state.overlay.progressLog } }
 
     case 'REPORT_LOADING':
-      return { ...state, report: LOADING }
+      return { ...state, report: { ...LOADING, requestId: action.requestId } }
     case 'REPORT_LOADED':
+      if (!isCurrent(state.report, action)) return state
       // Auto-show the overlay -- a freshly generated report should be
       // immediately visible, not require a second click to reveal.
       return { ...state, report: loaded(action.result), reportOverlayVisible: true }
     case 'REPORT_ERROR':
+      if (!isCurrent(state.report, action)) return state
       return { ...state, report: failed(action.error) }
 
     case 'TOGGLE_REPORT_OVERLAY':
       return { ...state, reportOverlayVisible: !state.reportOverlayVisible }
 
     case 'SHELTERS_LOADING':
-      return { ...state, shelters: LOADING }
+      return { ...state, shelters: { ...LOADING, requestId: action.requestId } }
     case 'SHELTERS_LOADED':
+      if (!isCurrent(state.shelters, action)) return state
       // Auto-show the map layer on a freshly identified set of
       // candidates, same reasoning REPORT_LOADED already documents for
       // reportOverlayVisible -- a result you just asked for should be
       // immediately visible, not require a second click.
       return { ...state, shelters: loaded(action.result), sheltersLayerVisible: true }
     case 'SHELTERS_ERROR':
+      if (!isCurrent(state.shelters, action)) return state
       return { ...state, shelters: failed(action.error) }
     case 'TOGGLE_SHELTERS_LAYER':
       return { ...state, sheltersLayerVisible: !state.sheltersLayerVisible }
@@ -689,23 +734,40 @@ function reducer(state, action) {
       return { ...state, validationEvents: { status: 'error', list: [], error: action.error } }
 
     case 'SET_VALIDATION_EVENT':
-      return { ...state, selectedValidationEvent: action.event }
+      return { ...state, selectedValidationEvent: action.event, validationEventPicked: true }
+
+    case 'VALIDATION_MATCHES_LOADING':
+      return { ...state, validationMatches: LOADING }
+    case 'VALIDATION_MATCHES_LOADED': {
+      const best = action.matches[0]?.key
+      return {
+        ...state,
+        validationMatches: loaded(action.matches),
+        selectedValidationEvent: best && !state.validationEventPicked ? best : state.selectedValidationEvent,
+      }
+    }
+    case 'VALIDATION_MATCHES_ERROR':
+      return { ...state, validationMatches: failed(action.error) }
 
     case 'TOGGLE_VALIDATION_EXTENT_VISIBLE':
       return { ...state, validationExtentVisible: !state.validationExtentVisible }
 
     case 'VALIDATION_LOADING':
-      return { ...state, validation: LOADING }
+      return { ...state, validation: { ...LOADING, requestId: action.requestId } }
     case 'VALIDATION_LOADED':
+      if (!isCurrent(state.validation, action)) return state
       return { ...state, validation: loaded(action.result) }
     case 'VALIDATION_ERROR':
+      if (!isCurrent(state.validation, action)) return state
       return { ...state, validation: failed(action.error) }
 
     case 'METEOR_COMPARISON_LOADING':
-      return { ...state, meteorComparison: LOADING }
+      return { ...state, meteorComparison: { ...LOADING, requestId: action.requestId } }
     case 'METEOR_COMPARISON_LOADED':
+      if (!isCurrent(state.meteorComparison, action)) return state
       return { ...state, meteorComparison: loaded(action.result) }
     case 'METEOR_COMPARISON_ERROR':
+      if (!isCurrent(state.meteorComparison, action)) return state
       return { ...state, meteorComparison: failed(action.error) }
 
     default:

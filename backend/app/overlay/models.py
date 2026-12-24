@@ -75,7 +75,7 @@ class OverlayComputeRequest(BaseModel):
         ...,
         description=(
             "Rejected with 422 if a plain bbox-only AOI's area exceeds the shared 1000 km² cap "
-            "— an AOI with a true `polygon` (e.g. a basin selection) is exempt from that cap."
+            "— an AOI with a true `polygon` (e.g. a basin selection) has a higher cap on its bounding box."
         ),
     )
     criteria: list[OverlayCriterionInput] = Field(..., min_length=1)
@@ -189,6 +189,15 @@ class ValidateRequest(BaseModel):
 class ValidationEventOut(BaseModel):
     key: str
     label: str
+
+
+class ValidationEventMatchRequest(BaseModel):
+    aoi: AOIInput
+
+
+class ValidationEventMatchOut(BaseModel):
+    key: str
+    flooded_pixel_count: int = Field(..., gt=0)
 
 
 class FrequencyRatioClassOut(_FromAttributes):

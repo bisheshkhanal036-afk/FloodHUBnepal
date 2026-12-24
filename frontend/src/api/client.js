@@ -6,8 +6,10 @@ import { ApiError, parseErrorDetail } from './apiError'
 // The browser (not the Vite dev server) makes these calls, so this must
 // be the backend's own host-exposed origin (docker-compose.yml binds it
 // to 127.0.0.1:8000), not a same-origin relative path. Overridable via
-// a .env file for any other deployment.
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+// a .env file for any other deployment. A production build expects the API
+// on its own address (Caddyfile).
+export const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? window.location.origin : 'http://localhost:8000')
 
 async function request(path, options = {}) {
   let response
@@ -166,6 +168,11 @@ export function identifyShelterSites(payload) {
 /** GET /api/overlay/validation-events -- [{key, label}] for every real, satellite-observed flood event a risk surface can be validated against (backend/app/data/validation_extent.py's config.VALIDATION_EVENTS). */
 export function listValidationEvents() {
   return requestJson('/api/overlay/validation-events')
+}
+
+/** POST /api/overlay/validation-events/matches -- [{key, flooded_pixel_count}] for the events with recorded flooding inside `aoi`, largest overlap first. */
+export function matchValidationEvents(aoi) {
+  return postJson('/api/overlay/validation-events/matches', { aoi })
 }
 
 /**

@@ -20,6 +20,7 @@ import logging
 import os
 import pickle
 import tempfile
+import time
 from collections.abc import Callable
 from typing import TypeVar
 
@@ -29,6 +30,46 @@ from .aoi import AOI
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+# 0 (the default) never deletes anything. Only compose.prod.yml sets a limit.
+CACHE_MAX_GB = float(os.environ.get("CACHE_MAX_GB", "0"))
+TRIM_INTERVAL_S = 60
+# Files this new may still be in use by the request that wrote them.
+TRIM_MIN_AGE_S = 600
+
+
+def trim_cache(max_bytes: float) -> int:
+    """Delete the least recently used cached results until at most
+    `max_bytes` remain. Returns how many files went. Everything here can be
+    recomputed; only PROCESSED_CACHE_DIR is touched.
+    """
+    files = []
+    for path in config.PROCESSED_CACHE_DIR.rglob("*"):
+        try:
+            if path.is_file():
+                files.append((path.stat().st_mtime, path.stat().st_size, path))
+        except FileNotFoundError:
+            continue  # a temp file renamed into place meanwhile
+    total = sum(size for _, size, _ in files)
+    deleted = 0
+    for modified, size, path in sorted(files):
+        if total <= max_bytes or time.time() - modified < TRIM_MIN_AGE_S:
+            break
+        path.unlink(missing_ok=True)
+        total -= size
+        deleted += 1
+    if deleted:
+        logger.info("cache trimmed: %d files deleted, %.1f GB left", deleted, total / 1e9)
+    return deleted
+
+
+def keep_cache_trimmed() -> None:
+    while True:
+        try:
+            trim_cache(CACHE_MAX_GB * 1e9)
+        except OSError:
+            logger.exception("cache trim failed; will retry")
+        time.sleep(TRIM_INTERVAL_S)
 
 
 def cached_or_compute(source_name: str, aoi: AOI, compute_fn: Callable[[], T], *, version: str = "") -> T:
@@ -42,6 +83,8 @@ def cached_or_compute(source_name: str, aoi: AOI, compute_fn: Callable[[], T], *
         try:
             with open(cache_path, "rb") as f:
                 result = pickle.load(f)
+            if CACHE_MAX_GB:
+                os.utime(cache_path)  # mark as recently used, for trim_cache
             logger.info("%s: cache hit for aoi=%s (key=%s)", source_name, aoi.bbox_4326, key)
             return result
         except (pickle.UnpicklingError, EOFError, OSError) as exc:

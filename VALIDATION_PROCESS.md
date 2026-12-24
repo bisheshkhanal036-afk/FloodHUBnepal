@@ -3,8 +3,15 @@
 **Read this together with:** `METEOR_VALIDATION_RESULTS.md` (the raw
 results and numbers) and `LITERATURE_REVIEW_THRESHOLDS.md` (the
 literature findings). This file is the narrative — what we did, in what
-order, why each step happened, and what each one taught us. Nothing here
-has been committed to git yet.
+order, why each step happened, and what each one taught us.
+
+> **Correction, 23 December 2026.** Earlier versions of this file reported an
+> AUC of 0.81 confirmed by a holdout test. That claim was wrong. The supportable
+> figure for the Citizen Mode map is **AUC 0.77** (0.769), from 42 flooded map
+> cells, and it shows fit, not prediction, because the settings were chosen with
+> the same records. No independent test exists yet. See
+> [Why 0.81 became 0.77](#why-081-became-077). The finding that distance to a
+> river scored "worse than random" was also wrong; see Step 3.
 
 ---
 
@@ -15,7 +22,7 @@ FloodHUB had 293+ software tests proving the code computes correctly, and
 criteria, roughly 75 reclassification thresholds, all either guessed or
 borrowed — and no one had checked whether any of it actually predicts
 flooding. That gap was the single biggest risk to the project's
-credibility, and it's what this work closes.
+credibility. This work narrows it but does not close it.
 
 ## The four steps, in order
 
@@ -25,9 +32,9 @@ credibility, and it's what this work closes.
 2. Literature review (published Kathmandu Valley study)
         ↓ found: borrowed thresholds destroy discrimination in our AOI
 3. Find and validate against REAL flood records (BIPAD)
-        ↓ found: reality is much harder than a model (0.72, not 0.95)
+        ↓ found: reality is much harder than a model (0.72 per record, not 0.95)
 4. Tune the citizen profile against that real data
-        ↓ found: fewer, better-chosen criteria beat more of them (0.81)
+        ↓ found: 0.77 per flooded cell, fitted to the same records
 ```
 
 Each step's finding directly shaped the next step. This wasn't four
@@ -109,15 +116,18 @@ Valley paper validated against 156 flood sites from Nepal's official
 disaster portal, BIPAD. Checked whether BIPAD exposes that data
 programmatically — it does, as a public, unauthenticated JSON API.
 Harvested it (62,635 incidents scanned) and filtered to flood/inundation
-records inside the valley: **145 real, dated, georeferenced points,
-2011–2026**.
+records around the valley: **145 real, dated, georeferenced points,
+2011–2026**. Of these, 126 fall inside the mapped area, in only 42
+different 10 m cells; 56 of them share one coordinate.
 
 Wrote `backend/scripts/validate_against_inventory.py` using the
-**success-rate curve method** (Chung & Fabbri 2003) — the same method the
-published Kathmandu Valley paper used, so our number is directly
-comparable to theirs.
+**success-rate curve method** (Chung & Fabbri 2003), the method named by
+the published Kathmandu Valley paper. The two numbers are still not
+directly comparable: the points, the study area and the handling of
+repeated locations may differ.
 
-**What we found — the number that matters most in this whole process:**
+**What we found** (every record counted separately, original 6-criterion
+model):
 
 | Reference | AUC |
 |---|---|
@@ -130,18 +140,29 @@ against reality (0.72).** This is the single clearest demonstration of
 why Step 1's caveat was necessary and correct — if we had stopped after
 Step 1 and reported "0.95 validated," that claim would have been false.
 
-**A second major finding, discovered by checking an anomaly rather than
-trusting it:** `dist_to_river` alone scored **AUC 0.24 — far worse than
-random** against real floods. We verified this wasn't a bug by directly
-comparing flood-point locations to the valley average: flood points sit
-at a median 620 m from rivers, versus 583 m valley-wide. Real Kathmandu
-flooding is not concentrated near rivers the way the model assumed — this
-is a valley with substantial *pluvial* (drainage-failure) flooding, which
-independently corroborates Step 1's fluvial/pluvial finding.
+**Distance to river: the first reading was wrong.** `dist_to_river` alone
+was reported as AUC 0.24, "far worse than random". That number came from
+the scoring script, not from the floods. The script counts every tied cell
+against the map, and 63% of the valley shares this criterion's lowest
+class. It also counted the 56 records at one coordinate, 620 m from a
+river, 56 times. Scored again:
 
-**HAND, by contrast, showed the strongest real signal:** flood points sit
-at median 2.5 m above nearest drainage vs. 23.6 m valley-wide — roughly a
-tenfold separation. Neither Nepali paper we reviewed uses HAND at all.
+| How `dist_to_river` is scored | AUC |
+|---|---|
+| Original script: classes, every record, ties counted against | 0.24 |
+| Classes, every record, ties averaged | 0.47 |
+| Classes, each flooded cell once, ties averaged | 0.54 |
+| Raw distance, each flooded cell once | 0.60 (95% range about 0.53 to 0.66) |
+
+Flooded cells sit at a median 452 m from a river, against 581 m
+valley-wide. That is a weak signal in the expected direction. The records
+do not state what caused each flood, so they do not show how much of the
+valley's flooding is drainage failure.
+
+**HAND showed a clear signal:** flooded cells sit at a median 2.5 m above
+nearest drainage vs. 23.6 m valley-wide. Scored alone it does about as well
+as elevation (0.74 and 0.75, each cell once). Neither Nepali paper we
+reviewed uses HAND.
 
 Full numbers: `METEOR_VALIDATION_RESULTS.md`, Part 2.
 
@@ -155,61 +176,79 @@ scored against the real BIPAD inventory (not METEOR):
 
 - Equal weights vs. published Kathmandu Valley weights
 - Hardcoded (guessed) breaks vs. AOI-derived quantile breaks
-- Including vs. excluding `dist_to_river` (the criterion Step 3 showed
-  was actively harmful)
+- Including vs. excluding `dist_to_river`
 
-**What we found:**
+**What we found** (every record counted separately, and with HAND weighted
+1 in the "published weights" rows, not the 8 Citizen Mode uses):
 
-| Configuration | AUC |
+| Configuration | AUC per record |
 |---|---|
 | Original defaults (equal weights, hardcoded breaks, 6 criteria) | 0.7235 |
 | + published weights | 0.7399 |
 | + quantile breaks | 0.7966 |
-| + drop `dist_to_river` | **0.8112** |
-
-**Then we checked whether this was overfitting** by running a temporal
-holdout: fit the same configuration on data as normal, but evaluate only
-against flood events from 2020 onward (a subset the tuning process never
-specifically targeted).
-
-**Result: 0.8110 — matching the fitted score almost exactly.** This is
-the check that makes the 0.81 figure trustworthy rather than a fluke of
-which data points happened to be used.
+| + drop `dist_to_river` | 0.8112 |
 
 **End state:** a 5-criterion profile (`hand`, `dem_elevation`,
 `dem_slope`, `twi`, `drainage_density`) with published weights and
-AOI-derived breaks, reaching **0.81** — within one point of the
-published paper's 0.83, using half as many criteria. This is the
-configuration Citizen Mode actually runs (see
-`backend/app/citizen/profile.py`).
+AOI-derived breaks. This is the configuration Citizen Mode runs (see
+`backend/app/citizen/profile.py`). By the app's own method it scores
+**AUC 0.77**.
+
+### Why 0.81 became 0.77
+
+Both numbers were reproduced on 23 December 2026 from the same 10 m
+Copernicus layers and the same records:
+
+| Step | Counted as | AUC |
+|---|---|---|
+| Tuning script, as reported (HAND weight 1) | 126 records | 0.8112 |
+| Same script, HAND weight 8 as Citizen Mode uses | 126 records | 0.8173 |
+| Same map, each flooded cell counted once | 42 cells | 0.7720 |
+| Same, with the app's scoring code | 42 cells | **0.7693** |
+
+- **Repeated locations explain nearly all of the gap.** 56 of the 126
+  records share one coordinate, which the map ranks above about 88% of the
+  valley. Counting each record separately lets that one place supply 44% of
+  the score. Many records appear to be placed at a ward's centre, so the
+  repeats are not 56 separate tests of the map.
+- **The script scored a slightly different map.** It has no published weight
+  for HAND and silently used 1.
+- **The number of points was overstated.** The file holds 145 records, but 19
+  are outside the mapped area.
+
+**The "holdout" was not a holdout.** The 0.8110 came from scoring only the 80
+records from 2020 onward. Those records were already part of the 126 used to
+choose the criteria, weights and breaks, and 38 of them are in cells that
+also flooded before 2020. Matching the first score was expected and says
+nothing about new floods.
+
+With only 42 cells the 0.77 is also uncertain: resampling the cells gives a
+95% range of about 0.71 to 0.82.
 
 ---
 
 ## What this process demonstrates, in one paragraph
 
-We did not pick numbers and hope. Every configuration choice in Citizen
-Mode — which criteria, what weights, where the class boundaries sit — was
-selected because it was *measured* to perform better against real
-observed floods, and that measurement was checked against a holdout set
-it wasn't tuned on. The headline honest number is **0.81 AUC against 145
-real flood records**, not the flattering 0.95 we got from comparing
-against another model. That distinction, and the discipline to report the
-harder number, is the actual deliverable of this phase of work.
+Citizen Mode's settings were compared against recorded floods rather than
+guessed, and the map ranks flooded places clearly better than chance. The
+supportable number is **AUC 0.77 across 42 flooded map cells**, not the 0.95
+from comparing against another model. It describes how well the map fits
+floods already used to choose its settings. How well it does on new floods is
+not known.
 
 ## What's still missing (be honest about this too)
 
+- **An independent test.** Choosing settings on one set of records and scoring
+  on places and years not used for that choice has not been done.
 - **Reporting bias in the inventory.** BIPAD records where people are, so
-  dense urban areas are over-represented regardless of true hazard. This
-  is a plausible partial explanation for the `dist_to_river` result and
-  is documented as a limitation, not hidden.
+  dense urban areas are over-represented regardless of true hazard.
 - **Point records, not flood extents.** Each BIPAD entry is one
   coordinate, not a mapped inundation boundary.
 - **Only tested on Kathmandu Valley.** Nothing here has been checked
   against any other part of Nepal.
 - **Rainfall is still not in the profile.** Four independent sources
   (Parajuli/Siraha, Bagmati basin, Lamjung, and this project's own
-  literature review) all rank precipitation as a top factor, and it still
-  isn't merged into the main branch.
+  literature review) all rank precipitation as a top factor.
 
 ## Files this process produced
 
@@ -218,11 +257,8 @@ harder number, is the actual deliverable of this phase of work.
 | `backend/scripts/validate_against_meteor.py` | Step 1: METEOR benchmarking script |
 | `backend/scripts/validate_against_inventory.py` | Step 3: real flood inventory validation script |
 | `backend/scripts/tune_citizen_profile.py` | Step 4: profile tuning/selection script |
-| `backend/data/raw/flood_inventory/ktm_flood_inventory.json` | The 145 harvested BIPAD flood points (gitignored — regenerable from the API) |
+| `backend/data/raw/flood_inventory/ktm_flood_inventory.json` | The 145 harvested BIPAD flood points (a copy ships in `backend/app/citizen/resources/`) |
 | `METEOR_VALIDATION_RESULTS.md` | Full numeric results, Parts 1 (METEOR) and 2 (inventory) |
 | `LITERATURE_REVIEW_THRESHOLDS.md` | Literature findings and the borrowed-thresholds problem |
 | `VALIDATION_PROCESS.md` | This file |
 
-None of the scripts or their outputs have been committed. `backend/data/`
-is gitignored as usual, so the harvested inventory never touches git
-regardless.

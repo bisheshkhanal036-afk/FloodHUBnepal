@@ -19,7 +19,7 @@
 export const METHOD_INTRO = {
   title: 'Method & how to read this',
   body: [
-    'Khola maps flood risk with the Analytic Hierarchy Process (AHP), a multi-criteria decision method (Saaty, 1980). Each conditioning factor below is reprojected onto a common 10 m grid, reclassified into five ordinal risk classes (1 = lowest, 5 = highest), and combined as a weighted sum: R = Σ (wᵢ × classᵢ), where the weights wᵢ come from pairwise expert comparisons on Saaty’s 1–9 scale and are checked for logical consistency (Consistency Ratio < 0.10).',
+    `Khola maps flood risk with the Analytic Hierarchy Process (AHP), a multi-criteria decision method (Saaty, 1980). Each conditioning factor below is reprojected onto a common ${import.meta.env.VITE_NO_SERVER ? 30 : 10} m grid, reclassified into five ordinal risk classes (1 = lowest, 5 = highest), and combined as a weighted sum: R = Σ (wᵢ × classᵢ), where the weights wᵢ come from pairwise expert comparisons on Saaty’s 1–9 scale and are checked for logical consistency (Consistency Ratio < 0.10).`,
     'The reclassification ranges turn each factor’s continuous or categorical values into those five classes. Following standard index-based flood-susceptibility practice (Kazakis et al., 2015; Das, 2019; Tehrany et al., 2014), the class breaks are set from the physical behaviour of each factor and the local terrain, then refined by expert judgment; they are editable per criterion in the “Customize breaks” panel. For rigorous use they should be validated against an observed flood inventory (success-rate / AUC).',
   ],
   refs: ['saaty1980', 'kazakis2015', 'das2019', 'tehrany2014'],
@@ -29,7 +29,9 @@ export const LITERATURE = {
   // ---------------- Topographic ----------------
   dem_elevation: {
     whatItIs:
-      'Ground-surface elevation above sea level (metres), from the Copernicus GLO-30 DEM resampled to 10 m.',
+      import.meta.env.VITE_NO_SERVER
+        ? 'Bare-earth elevation above sea level (metres), from Google’s GEM-15 terrain model, with gaps such as rivers and lakes filled from the Copernicus GLO-30 DEM, averaged to 30 m.'
+        : 'Ground-surface elevation above sea level (metres), from the Copernicus GLO-30 DEM resampled to 10 m.',
     floodRole:
       'Low-lying ground accumulates surface and channel water and is inundated first; flood risk therefore decreases as elevation increases. Elevation is one of the most widely used flood-conditioning factors (Kazakis et al., 2015; Tehrany et al., 2014).',
     rangeBasis:
@@ -66,7 +68,7 @@ export const LITERATURE = {
   // ---------------- Hydrological ----------------
   recent_rainfall: {
     whatItIs:
-      'Rainfall (mm) accumulated over the trailing 7 days, from CHIRPS v3 preliminary daily precipitation — a satellite-based near-real-time product (IMERG-disaggregated), not a station climatology. It is refreshed daily and typically lags by a few days.',
+      'Rainfall (mm) accumulated over the trailing 7 days, from CHIRPS v3 preliminary daily precipitation — a satellite-based near-real-time product (IMERG-disaggregated), not a station climatology. It is refreshed daily and typically lags by a few days. It shows how wet the area has been; it does not forecast floods.',
     floodRole:
       'Static terrain criteria describe where flooding tends to happen; this describes whether the ground has actually been wet lately. Antecedent rainfall is a standard input to short-term flood risk: a multi-day wet spell saturates soil and fills channels, making identical terrain more flood-prone than it would be after a dry spell.',
     rangeBasis:
@@ -130,12 +132,12 @@ export const LITERATURE = {
   },
   soil_infiltration: {
     whatItIs:
-      'Topsoil (0–5 cm) sand content (%), from ISRIC SoilGrids 2.0 (Poggio et al., 2021), used as a proxy for soil infiltration capacity.',
+      'OpenLandMap sand content at the soil surface (0 cm), in % (Hengl & OpenGeoHub Foundation), used as a proxy for soil infiltration capacity.',
     floodRole:
       'Soil texture governs how quickly rainfall infiltrates versus runs off: coarser, sandier soils have higher hydraulic conductivity and infiltration capacity than finer-textured soils (Rawls, Brakensiek, & Saxton, 1982) — the same texture–permeability relationship USDA Hydrologic Soil Group classification is built on (NRCS, 2007). Higher sand content therefore means faster drainage and less runoff generation, so flood risk decreases as sand content increases. Soil type/permeability is a recognized conditioning factor in both index-based and machine-learning flood-susceptibility mapping (Chapi et al., 2017).',
     rangeBasis:
-      'Class breaks are equal intervals across SoilGrids’ 0–100% sand-content range, with the lowest-sand (finest-textured, least permeable) band assigned the highest risk. This is a simplified single-property proxy, not a full USDA Hydrologic Soil Group — that would also incorporate clay content via the standard texture-triangle lookup — and, as with every criterion here, the breaks are a placeholder pending calibration (NRCS, 2007).',
-    refs: ['poggio2021', 'rawls1982', 'nrcs2007', 'chapi2017'],
+      'Class breaks are equal intervals across the 0–100% sand-content range, with the lowest-sand (finest-textured, least permeable) band assigned the highest risk. This is a simplified single-property proxy, not a full USDA Hydrologic Soil Group — that would also incorporate clay content via the standard texture-triangle lookup — and, as with every criterion here, the breaks are a placeholder pending calibration (NRCS, 2007).',
+    refs: ['openlandmap', 'rawls1982', 'nrcs2007', 'chapi2017'],
   },
   // ---------------- Infrastructure ----------------
   dist_to_road: {
@@ -159,7 +161,8 @@ export const LITERATURE = {
   },
   population_density: {
     whatItIs:
-      'Population density from the Meta / CIESIN High Resolution Settlement Layer (HRSL), resampled to the analysis grid.',
+      'Population density from the Meta / CIESIN High Resolution Settlement Layer (HRSL), resampled to the analysis grid.' +
+      (import.meta.env.VITE_NO_SERVER ? ' In this version each district is scaled to its official 2023 population projection (UNFPA), because HRSL places far too many people in some districts and too few in others.' : ''),
     floodRole:
       'A direct exposure/social-vulnerability factor: the more people present, the greater the potential human impact of a flood, so risk increases with population density (Cutter et al., 2003; Rufat et al., 2015).',
     rangeBasis:
@@ -223,8 +226,8 @@ export const REFERENCES = {
     'European Space Agency & Airbus (2022). Copernicus DEM — Global and European Digital Elevation Model (GLO-30). Copernicus Space Component data access.',
   hrsl:
     'Meta & CIESIN, Columbia University (2022). High Resolution Settlement Layer (HRSL). Source imagery © 2016 Maxar. https://registry.opendata.aws/dataforgood-fb-hrsl/',
-  poggio2021:
-    'Poggio, L., de Sousa, L. M., Batjes, N. H., Heuvelink, G. B. M., Kempen, B., Ribeiro, E., & Rossiter, D. (2021). SoilGrids 2.0: producing soil information for the globe with quantified spatial uncertainty. SOIL, 7, 217–240. https://doi.org/10.5194/soil-7-217-2021',
+  openlandmap:
+    'Hengl, T. and OpenGeoHub Foundation. Sand content in % (0cm depth), 250m resolution (OpenLandMap). https://doi.org/10.5281/zenodo.2525662. Licensed CC BY-SA 4.0.',
   rawls1982:
     'Rawls, W. J., Brakensiek, D. L., & Saxton, K. E. (1982). Estimation of soil water properties. Transactions of the ASAE, 25(5), 1316–1320.',
   nrcs2007:

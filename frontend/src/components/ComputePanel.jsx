@@ -12,8 +12,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { computeOverlayStream } from '../api/client'
 import { CRITERIA_BY_ID, STREAM_THRESHOLD_SOURCE_IDS } from '../config/criteria'
-import { rulesForClassification } from '../lib/classification'
-import { useAppState, useFinalWeights, useSelectedCriteriaIds } from '../state/AppStateContext'
+import { isIncreasing, rulesForClassification } from '../lib/classification'
+import { newRequestId, useAppState, useFinalWeights, useSelectedCriteriaIds } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 
 // dist_to_road/dist_to_river both read from a local OSM .pbf extract
@@ -32,6 +32,7 @@ export default function ComputePanel() {
   // request start -> final result). Complements the per-step progress log
   // with a single headline "how long did it take" number.
   const [totalSec, setTotalSec] = useState(null)
+  const latestRequestRef = useRef(null)
 
   // Auto-scroll to the latest step, same as any live log/console tail --
   // .compute-progress is a fixed-height scrollable list (max-height in
@@ -49,12 +50,18 @@ export default function ComputePanel() {
   const unorderedBreaksCriterion = selectedIds.find((id) => {
     const entry = state.classification[id]
     if (!entry || CRITERIA_BY_ID[id].type === 'categorical') return false
-    return !entry.breaks.every((b, i) => i === 0 || b > entry.breaks[i - 1])
+    return !isIncreasing(entry.breaks)
+  })
+  // Breaks still being worked out would silently be the placeholders.
+  const waitingFor = selectedIds.find((id) => {
+    const entry = state.classification[id]
+    return entry && entry.method !== 'manual' && entry.fetch.status !== 'loaded'
   })
   const disabled =
     missingAoi ||
     !complete ||
     !!unorderedBreaksCriterion ||
+    !!waitingFor ||
     state.overlay.status === 'loading'
 
   let disabledReason = null
@@ -62,10 +69,17 @@ export default function ComputePanel() {
   else if (unorderedBreaksCriterion) {
     disabledReason = `${CRITERIA_BY_ID[unorderedBreaksCriterion].label}'s breaks must be in increasing order.`
   } else if (!complete) disabledReason = reason
+  else if (waitingFor) {
+    disabledReason = state.classification[waitingFor].fetch.status === 'error'
+      ? `${CRITERIA_BY_ID[waitingFor].label}'s classes could not be worked out. Open its "Customize breaks" to try again or type your own.`
+      : 'Working out the classes for your area…'
+  }
 
   async function handleCompute() {
     if (disabled) return
-    dispatch({ type: 'OVERLAY_LOADING' })
+    const requestId = newRequestId()
+    latestRequestRef.current = requestId
+    dispatch({ type: 'OVERLAY_LOADING', requestId })
     setTotalSec(null)
     const startedAt = performance.now()
     try {
@@ -85,24 +99,24 @@ export default function ComputePanel() {
         complete: true,
       }
       const result = await computeOverlayStream(payload, (message) =>
-        dispatch({ type: 'OVERLAY_PROGRESS', message })
+        dispatch({ type: 'OVERLAY_PROGRESS', requestId, message })
       )
-      setTotalSec((performance.now() - startedAt) / 1000)
-      dispatch({ type: 'OVERLAY_LOADED', result, criteriaUsed: criteria, weightsUsed: finalWeights })
+      if (latestRequestRef.current === requestId) setTotalSec((performance.now() - startedAt) / 1000)
+      dispatch({ type: 'OVERLAY_LOADED', requestId, result, criteriaUsed: criteria, weightsUsed: finalWeights })
     } catch (error) {
-      dispatch({ type: 'OVERLAY_ERROR', error })
+      dispatch({ type: 'OVERLAY_ERROR', requestId, error })
     }
   }
 
   return (
     <div className="compute-panel">
       <button type="button" className="compute-button" disabled={disabled} onClick={handleCompute}>
-        {state.overlay.status === 'loading' ? 'Computing…' : 'Compute risk map'}
+        {state.overlay.status === 'loading' ? 'Computing…' : 'Compute susceptibility map'}
       </button>
       {disabledReason && (missingAoi || state.overlay.status !== 'loading') && (
         <p className="panel__hint">{disabledReason}</p>
       )}
-      {state.overlay.status === 'loading' && usesOsmSource && (
+      {!import.meta.env.VITE_NO_SERVER && state.overlay.status === 'loading' && usesOsmSource && (
         <p className="panel__hint">
           A road/river-distance criterion is selected — the first parse of a real local OSM extract can take several
           minutes on a cache miss.

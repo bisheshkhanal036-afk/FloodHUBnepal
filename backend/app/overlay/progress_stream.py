@@ -27,6 +27,7 @@ from collections.abc import Iterator
 
 from app.data.aoi import AOI
 from app.data.errors import DataSourceUnavailableError, ReclassificationError
+from app.limits import ServerBusyError, heavy_job_slot
 
 from .errors import OverlayValidationError
 from .models import OverlayComputeResponse
@@ -37,6 +38,7 @@ _ERROR_CODES = {
     OverlayValidationError: "overlay_validation_error",
     ReclassificationError: "overlay_data_error",
     DataSourceUnavailableError: "data_source_unavailable",
+    ServerBusyError: "server_busy",
 }
 
 
@@ -60,7 +62,9 @@ def stream_compute_events(
 
     def worker() -> None:
         try:
-            result = compute_overlay(aoi, criteria, final_weights, complete, on_progress=events.put)
+            # Held here, not by the request: this thread keeps computing if the visitor leaves.
+            with heavy_job_slot(on_wait=lambda: events.put("Waiting for other maps to finish…")):
+                result = compute_overlay(aoi, criteria, final_weights, complete, on_progress=events.put)
             events.put(("done", result))
         except Exception as exc:
             events.put(("error", _ERROR_CODES.get(type(exc), "internal_error"), str(exc)))

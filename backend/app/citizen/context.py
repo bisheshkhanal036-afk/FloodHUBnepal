@@ -24,19 +24,11 @@ Distance-to-river is offered here as CONTEXT ONLY, never as a reason for
 the score, and `river_is_not_a_reason` exists to make that explicit to
 the caller.
 
-This project's own validation measured `dist_to_river` at **AUC 0.24
-against real flood records -- worse than random**. Observed flood points
-in this valley sit a median 620 m from a river against a valley-wide
-median of 583 m; if anything, reported flooding here is slightly
-*farther* from rivers than average, because it is largely drainage
-failure rather than channel overtopping. That is why the criterion is
-excluded from the scoring profile entirely (see profile.py).
-
-Telling a user "this is high risk because you are near a river" would be
-the intuitive thing to say and would contradict our own evidence.
-Showing them which river is nearby, while being clear that proximity is
-not what drove the score, is both more honest and more informative --
-the counterintuitive finding is itself worth telling them.
+The criterion is excluded from the scoring profile (see profile.py), so
+"this is high risk because you are near a river" would be untrue of the
+score. It would be equally wrong to say that rivers do not matter here:
+the recorded floods show a weak link with river distance and do not
+state what caused each flood.
 """
 
 from __future__ import annotations

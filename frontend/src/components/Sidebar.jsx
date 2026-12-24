@@ -13,6 +13,7 @@
 // affect which data is actually submitted anywhere.
 import { useMemo, useState } from 'react'
 import { useAppState, useFinalWeights, useSelectedCriteriaIds } from '../state/AppStateContext'
+import { useValidationEventMatches } from '../state/useValidationEventMatches'
 import AboutModal from './AboutModal'
 import AOIPanel from './AOIPanel'
 import CriteriaPanel from './CriteriaPanel'
@@ -31,6 +32,7 @@ export default function Sidebar({ onBackToLanding }) {
   const { state, dispatch } = useAppState()
   const selectedIds = useSelectedCriteriaIds()
   const { complete: weightsComplete } = useFinalWeights()
+  useValidationEventMatches()
   const [aboutOpen, setAboutOpen] = useState(false)
   const [overrides, setOverrides] = useState({})
 

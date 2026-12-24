@@ -150,3 +150,139 @@ describe('CANONICAL_CLUSTERS sanity', () => {
     expect(CANONICAL_CLUSTERS).toHaveLength(5)
   })
 })
+
+describe('automatic validation event', () => {
+  const events = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
+  const matches = [{ key: 'b' }, { key: 'c' }]
+
+  function run(...actions) {
+    const { result } = renderAppState()
+    for (const action of [{ type: 'SET_AOI', aoi: { bbox: [0, 0, 1, 1] } }, ...actions]) {
+      act(() => result.current.app.dispatch(action))
+    }
+    return result.current.app.state
+  }
+
+  it('selects the best match, whichever of the two replies arrives first', () => {
+    const list = { type: 'VALIDATION_EVENTS_LOADED', events }
+    const matched = { type: 'VALIDATION_MATCHES_LOADED', matches }
+    expect(run(list, matched).selectedValidationEvent).toBe('b')
+    expect(run(matched, list).selectedValidationEvent).toBe('b')
+  })
+
+  it('keeps an event the user picked while matching was running', () => {
+    const state = run({ type: 'SET_VALIDATION_EVENT', event: 'c' }, { type: 'VALIDATION_MATCHES_LOADED', matches })
+    expect(state.selectedValidationEvent).toBe('c')
+  })
+
+  it('chooses again for a new area', () => {
+    const state = run(
+      { type: 'SET_VALIDATION_EVENT', event: 'c' },
+      { type: 'SET_AOI', aoi: { bbox: [2, 2, 3, 3] } },
+      { type: 'VALIDATION_MATCHES_LOADED', matches }
+    )
+    expect(state.selectedValidationEvent).toBe('b')
+  })
+
+  it('leaves the selection alone when nothing overlaps', () => {
+    const state = run({ type: 'VALIDATION_EVENTS_LOADED', events }, { type: 'VALIDATION_MATCHES_LOADED', matches: [] })
+    expect(state.selectedValidationEvent).toBe('a')
+  })
+})
+
+describe('late answers', () => {
+  const A = { bbox: [85, 27, 85.1, 27.1], polygon: null }
+  const B = { bbox: [83, 28, 83.1, 28.1], polygon: null }
+  const id = 'dem_elevation'
+  function start(...actions) {
+    const { result } = renderAppState()
+    const send = (...list) => { for (const a of list) act(() => result.current.app.dispatch(a)); return result.current.app.state }
+    send({ type: 'SET_AOI', aoi: A }, { type: 'TOGGLE_CRITERION', id }, ...actions)
+    return send
+  }
+  const loading = (requestId) => ({ type: 'OVERLAY_LOADING', requestId })
+  const map = (requestId, cache_key = `map ${requestId}`) => ({ type: 'OVERLAY_LOADED', requestId, result: { cache_key }, criteriaUsed: [], weightsUsed: {} })
+  const changes = [
+    ['area', { type: 'SET_AOI', aoi: B }],
+    ['area, by clearing it', { type: 'CLEAR_AOI' }],
+    ['criteria', { type: 'TOGGLE_CRITERION', id: 'dem_slope' }],
+    ['criteria, by choosing all', { type: 'SELECT_ALL_CRITERIA' }],
+  ]
+
+  it.each(changes)('drops a map, its progress and its error after a change of %s', (_, change) => {
+    const send = start(loading(1), change)
+    for (const late of [{ type: 'OVERLAY_PROGRESS', requestId: 1, message: 'x' }, map(1), { type: 'OVERLAY_ERROR', requestId: 1, error: new Error('late') }]) {
+      expect(send(late).overlay).toMatchObject({ status: 'idle', result: null, error: null, progressLog: [] })
+    }
+  })
+  it('takes only the newer of two maps, in either order', () => {
+    const send = start(loading(1), { type: 'SET_AOI', aoi: B }, loading(2))
+    expect(send(map(1)).overlay.status).toBe('loading')
+    expect(send({ type: 'OVERLAY_ERROR', requestId: 1, error: new Error('late') }).overlay.status).toBe('loading')
+    expect(send(map(2)).overlay.result.cache_key).toBe('map 2')
+    expect(send(map(1)).overlay.result.cache_key).toBe('map 2')
+  })
+
+  it.each([['REPORT', 'report'], ['SHELTERS', 'shelters'], ['VALIDATION', 'validation'], ['METEOR_COMPARISON', 'meteorComparison']])(
+    '%s: accepts its own answer, and neither a late result nor a late error', (type, slot) => {
+      const ask = { type: `${type}_LOADING`, requestId: 2 }
+      const answer = { type: `${type}_LOADED`, requestId: 2, result: { cache_key: 'map 1' } }
+      const error = { type: `${type}_ERROR`, requestId: 2, error: new Error('late') }
+      const ready = start(loading(1), map(1), ask)
+      expect(ready(answer)[slot]).toMatchObject({ status: 'loaded', result: { cache_key: 'map 1' } })
+      for (const [, change] of [...changes, ['a new map', loading(3)]]) {
+        const send = start(loading(1), map(1), ask, change)
+        expect(send(answer)[slot]).toMatchObject({ status: 'idle', result: null })
+        expect(send(error)[slot]).toMatchObject({ status: 'idle', error: null })
+        expect(send().reportOverlayVisible).toBe(false)
+      }
+    })
+
+  describe('class breaks', () => {
+    const ask = { type: 'CLASSIFICATION_BREAKS_LOADING', id, requestId: 1 }
+    const data = { quantile: [1, 2, 3, 4], jenks: [5, 6, 7, 8] }
+    const answer = { type: 'CLASSIFICATION_BREAKS_LOADED', id, requestId: 1, data }
+    const error = { type: 'CLASSIFICATION_BREAKS_ERROR', id, requestId: 1, error: new Error('late') }
+    const method = (name) => ({ type: 'SET_CLASSIFICATION_METHOD', id, method: name })
+
+    it('uses the method that is chosen when they arrive', () => {
+      expect(start(method('quantile'), ask)(answer).classification[id].breaks).toEqual([1, 2, 3, 4])
+      expect(start(method('quantile'), ask, method('jenks'))(answer).classification[id].breaks).toEqual([5, 6, 7, 8])
+    })
+    it('leaves another area alone', () => {
+      const send = start(method('quantile'), ask, { type: 'SET_AOI', aoi: B })
+      const before = send().classification[id]
+      expect(send(answer, error).classification[id]).toEqual(before)
+    })
+    it('ignores a criterion that is no longer chosen', () => {
+      const send = start(method('quantile'), ask, { type: 'TOGGLE_CRITERION', id })
+      expect(send(answer, error).classification[id]).toBeUndefined()
+    })
+    it('asks again after a reload instead of waiting for ever', () => {
+      start(method('quantile'), ask)
+      const { result } = renderAppState()
+      expect(result.current.app.state.classification[id]).toMatchObject({ method: 'quantile', fetch: { status: 'idle' } })
+    })
+  })
+})
+
+describe('classes from the chosen area', () => {
+  const load = (data) => {
+    const { result } = renderAppState()
+    const send = (action) => act(() => result.current.app.dispatch({ id: 'dem_elevation', requestId: 'r', ...action }))
+    send({ type: 'TOGGLE_CRITERION' })
+    const before = result.current.app.state.classification.dem_elevation.breaks
+    send({ type: 'CLASSIFICATION_BREAKS_LOADING' })
+    send({ type: 'CLASSIFICATION_BREAKS_LOADED', data })
+    return { before, after: result.current.app.state.classification.dem_elevation }
+  }
+
+  it('are used without asking', () => {
+    expect(load({ jenks: [70, 90, 120, 180] }).after).toMatchObject({ method: 'jenks', breaks: [70, 90, 120, 180] })
+  })
+
+  it('give way to the standard ones where a layer hardly varies', () => {
+    const { before, after } = load({ jenks: [0, 0, 0, 0] })
+    expect(after).toMatchObject({ method: 'manual', breaks: before, fetch: { tooUniform: true } })
+  })
+})

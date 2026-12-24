@@ -21,7 +21,7 @@ const STEPS = [
   },
   {
     title: 'Compute',
-    body: 'Generates a per-pixel flood risk surface from your inputs, with live progress as each factor is fetched and combined.',
+    body: 'Generates a per-pixel flood susceptibility map from your inputs, with live progress as each factor is fetched and combined.',
   },
   {
     title: 'Report, Validate, Compare, Shelters',

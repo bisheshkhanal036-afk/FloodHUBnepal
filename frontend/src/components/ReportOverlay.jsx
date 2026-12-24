@@ -75,10 +75,10 @@ export default function ReportOverlay() {
 
         <div className="report-overlay__body">
           <div className="report-overlay__downloads">
-            <a href={absoluteDataUrl(result.risk_surface_data_url)} className="result-panel__download-link">
-              Download risk surface (.tif)
+            <a href={absoluteDataUrl(result.risk_surface_data_url)} download="khola-risk-surface.tif" className="result-panel__download-link">
+              Download susceptibility map (.tif)
             </a>
-            <a href={absoluteDataUrl(result.hazard_classes_data_url)} className="result-panel__download-link">
+            <a href={absoluteDataUrl(result.hazard_classes_data_url)} download="khola-hazard-classes.tif" className="result-panel__download-link">
               Download hazard classes (.tif)
             </a>
           </div>
@@ -110,14 +110,21 @@ export default function ReportOverlay() {
           <HazardPopulationChart zonalStats={result.zonal_stats} />
 
           <h5 className="report-overlay__section-heading">Zonal breakdown</h5>
-          <label className="result-panel__visibility-toggle">
-            <input
-              type="checkbox"
-              checked={state.buildingsLayerVisible}
-              onChange={() => dispatch({ type: 'TOGGLE_BUILDINGS_LAYER_VISIBLE' })}
-            />
-            Show buildings on map ({formatNumber(result.total_buildings)}, colored by hazard class — zoom in to see them)
-          </label>
+          {result.buildings && (
+            <label className="result-panel__visibility-toggle">
+              <input
+                type="checkbox"
+                checked={state.buildingsLayerVisible}
+                onChange={() => dispatch({ type: 'TOGGLE_BUILDINGS_LAYER_VISIBLE' })}
+              />
+              Show buildings on map ({formatNumber(result.total_buildings)}, colored by hazard class — zoom in to see them)
+            </label>
+          )}
+          {result.buildings?.getTile && state.buildingsLayerVisible && (
+            <p className="panel__hint">
+              Each dot takes the class of the 30 m map square under its centre. It is not an assessment of that building.
+            </p>
+          )}
           <table className="report-panel__zonal-table">
             <thead>
               <tr>
@@ -173,7 +180,7 @@ export default function ReportOverlay() {
                     {isOpen && (
                       <div className="report-panel__criterion-detail">
                         <CriterionSnapshot dataUrl={c.data_url} />
-                        <a href={absoluteDataUrl(c.data_url)} className="result-panel__download-link">
+                        <a href={absoluteDataUrl(c.data_url)} download={`khola-${c.id}.tif`} className="result-panel__download-link">
                           Download {c.name} (.tif)
                         </a>
                       </div>

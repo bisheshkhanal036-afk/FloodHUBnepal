@@ -40,6 +40,7 @@ from pyproj import Transformer
 from app.data.aoi import AOI
 from app.data.cache import cached_or_compute
 from app.overlay.compute import RISK_SURFACE_NODATA, CriterionRaster
+from app.overlay.hazard_classes import risk_surface_to_hazard_classes
 from app.overlay.service import OverlayCriterionRequest, compute_overlay
 from app.overlay.sources import _raw_layer_for_source
 
@@ -67,8 +68,8 @@ PILOT_NAME_EN = "Kathmandu Valley"
 PILOT_NAME_NE = "काठमाडौं उपत्यका"
 
 # Quantile breaks are computed from the pilot surface's own data, which is
-# what the validation measured (+0.036 AUC over the previously hardcoded
-# breaks). Bumped if the break derivation itself changes.
+# what profile.py's accuracy figure was measured with. Bumped if the
+# break derivation itself changes.
 _BREAKS_VERSION = "v2"
 
 # Cells sampled per layer for percentile lookups. 200k gives percentile
@@ -370,7 +371,8 @@ def assess(lon: float, lat: float) -> Assessment:
     if score == RISK_SURFACE_NODATA or not np.isfinite(score):
         return Assessment(covered=False, lon=lon, lat=lat)
 
-    hazard_class = int(np.clip(np.ceil(score * N_CLASSES), 1, N_CLASSES))
+    # The researcher tool's own classes, so one score never gets two different labels.
+    hazard_class = int(risk_surface_to_hazard_classes(np.array([score]), RISK_SURFACE_NODATA)[0])
 
     return Assessment(
         covered=True,

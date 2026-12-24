@@ -12,7 +12,7 @@ import { useState } from 'react'
 import { compareToMeteor } from '../api/client'
 import { aucQuality } from '../lib/aucQuality'
 import { formatFraction } from '../lib/formatFraction'
-import { surfaceRequest, useAppState } from '../state/AppStateContext'
+import { newRequestId, surfaceRequest, useAppState } from '../state/AppStateContext'
 import AttributionList from './AttributionList'
 import ErrorNotice from './ErrorNotice'
 import FrequencyRatioChart from './FrequencyRatioChart'
@@ -46,11 +46,12 @@ export default function MeteorComparisonPanel() {
     // Same double-click/double-Enter guard ReportPanel's own
     // handleGenerateReport documents.
     if (status === 'loading') return
-    dispatch({ type: 'METEOR_COMPARISON_LOADING' })
+    const requestId = newRequestId()
+    dispatch({ type: 'METEOR_COMPARISON_LOADING', requestId })
     try {
-      dispatch({ type: 'METEOR_COMPARISON_LOADED', result: await compareToMeteor(surfaceRequest(state)) })
+      dispatch({ type: 'METEOR_COMPARISON_LOADED', requestId, result: await compareToMeteor(surfaceRequest(state)) })
     } catch (err) {
-      dispatch({ type: 'METEOR_COMPARISON_ERROR', error: err })
+      dispatch({ type: 'METEOR_COMPARISON_ERROR', requestId, error: err })
     }
   }
 
@@ -86,8 +87,8 @@ export default function MeteorComparisonPanel() {
           <SuccessRateChart curve={result.curve} capturedLabel="METEOR-modeled flooding" />
 
           <p className="panel__hint">
-            <strong>Frequency ratio</strong>: of each hazard class's own pixels, what fraction METEOR also models as
-            flooded — a well-behaved risk surface should show this increasing from Very Low to Very High.
+            <strong>Flooded share by class</strong>: of each hazard class's own pixels, what fraction METEOR also models as
+            flooded — a well-behaved map should show this increasing from Very Low to Very High.
           </p>
           <FrequencyRatioChart byClass={result.frequency_ratio} monotonic={result.monotonic} />
 

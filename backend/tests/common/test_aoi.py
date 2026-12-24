@@ -47,7 +47,7 @@ def test_accepts_a_geojson_polygon_and_carries_it_into_the_domain_aoi():
     assert domain.bbox_4326 == (85.30, 27.70, 85.35, 27.75)
 
 
-def test_a_polygon_aoi_is_exempt_from_the_area_cap_even_when_its_own_bbox_is_over():
+def test_a_polygon_aoi_may_have_a_bbox_over_the_rectangle_cap():
     # A tall, narrow rectangle whose full-rectangle area is over the cap
     # (confirmed below by rejecting the equivalent bbox-only AOI) -- the
     # bbox-only version must still be rejected exactly as before.
@@ -68,19 +68,27 @@ def test_a_polygon_aoi_is_exempt_from_the_area_cap_even_when_its_own_bbox_is_ove
     assert aoi_input.to_domain().area_km2 < MAX_AREA_KM2
 
 
-def test_a_polygon_aoi_is_exempt_even_when_its_true_area_also_exceeds_the_cap():
-    # A basin selection is exempt from the area cap entirely (at the
-    # user's explicit request -- see app/common/aoi.py's module
-    # docstring), not just "exempt because its true shape happens to be
-    # smaller than its bbox". This square's true area (well over
-    # 2,000 km^2) itself exceeds MAX_AREA_KM2, and it must still be
-    # accepted precisely because polygon is set.
-    bbox = [85.0, 27.0, 85.5, 27.5]  # ~2,500+ km^2, same bbox test_rejects_a_bbox_exceeding_the_area_cap uses
-    geojson_square = {
-        "type": "Polygon",
-        "coordinates": [[[85.0, 27.0], [85.5, 27.0], [85.5, 27.5], [85.0, 27.5], [85.0, 27.0]]],
-    }
+def _square(bbox):
+    minx, miny, maxx, maxy = bbox
+    return {"type": "Polygon", "coordinates": [[[minx, miny], [maxx, miny], [maxx, maxy], [minx, maxy], [minx, miny]]]}
 
-    aoi_input = AOIInput(bbox=bbox, polygon=geojson_square)  # must not raise
 
-    assert aoi_input.to_domain().area_km2 > MAX_AREA_KM2  # confirms this really would have been over the cap
+def test_a_polygon_aoi_may_itself_exceed_the_rectangle_cap():
+    bbox = [85.0, 27.0, 85.5, 27.5]  # ~2,700 km^2
+    aoi_input = AOIInput(bbox=bbox, polygon=_square(bbox))
+    assert aoi_input.to_domain().area_km2 > MAX_AREA_KM2
+
+
+def test_rejects_a_polygon_whose_bounding_box_exceeds_the_grid_cap():
+    bbox = [85.0, 27.0, 85.7, 27.7]  # ~5,400 km^2
+    with pytest.raises(ValidationError, match="exceeds the 3000"):
+        AOIInput(bbox=bbox, polygon=_square(bbox))
+    # A small shape doesn't excuse a huge bbox: the grid covers the bbox.
+    with pytest.raises(ValidationError, match="exceeds the 3000"):
+        AOIInput(bbox=bbox, polygon=_square([85.0, 27.0, 85.01, 27.01]))
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf")])
+def test_rejects_a_bbox_that_is_not_finite(bad):
+    with pytest.raises(ValidationError):
+        AOIInput(bbox=[85.0, 27.0, bad, 27.5], polygon=_square([85.0, 27.0, 85.01, 27.01]))

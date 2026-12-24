@@ -22,6 +22,7 @@ from app.ahp import router as ahp_router
 from app.ahp.errors import AHPConsistencyError, AHPValidationError
 from app.basins import router as basins_router
 from app.citizen import router as citizen_router
+from app.data.cache import CACHE_MAX_GB, keep_cache_trimmed
 from app.data.errors import (
     BasinNotFoundError,
     DataSourceUnavailableError,
@@ -29,6 +30,7 @@ from app.data.errors import (
     ReclassificationError,
 )
 from app.districts import router as districts_router
+from app.limits import RateLimitMiddleware, ServerBusyError
 from app.overlay import router as overlay_router
 from app.overlay.errors import OverlayValidationError
 from app.overlay.meteor_tile_proxy import MeteorTileNotFoundError
@@ -64,6 +66,9 @@ async def lifespan(_app: FastAPI):
     else:
         logger.info("citizen: pilot-surface warm-up disabled (CITIZEN_WARMUP=0)")
 
+    if CACHE_MAX_GB:
+        threading.Thread(target=keep_cache_trimmed, name="cache-trim", daemon=True).start()
+
     yield
 
 
@@ -72,6 +77,10 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+# Off unless set, so local use and tests aren't limited; compose.prod.yml sets it.
+if _per_minute := int(os.environ.get("RATE_LIMIT_PER_MINUTE", "0")):
+    app.add_middleware(RateLimitMiddleware, per_minute=_per_minute)
 
 # The frontend (Vite dev server) runs in the browser on a different origin
 # (localhost:5173) than this API (localhost:8000), so every call it makes
@@ -113,6 +122,7 @@ _ERROR_RESPONSES = {
     BasinNotFoundError: (404, "basin_not_found"),
     DistrictNotFoundError: (404, "district_not_found"),
     DataSourceUnavailableError: (503, "data_source_unavailable"),
+    ServerBusyError: (503, "server_busy"),
 }
 
 

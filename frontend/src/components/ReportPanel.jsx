@@ -10,7 +10,7 @@
 // result, not a new computation of its own.
 import { generateReport } from '../api/client'
 import { CRITERIA_BY_ID } from '../config/criteria'
-import { surfaceRequest, useAppState } from '../state/AppStateContext'
+import { newRequestId, surfaceRequest, useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 
 /** state.ahpMatrices already has exactly the {items, matrix} shape POST /api/overlay/report's weighting.cluster_comparison/within_cluster_comparisons expects -- built directly from the pairwise-comparison UI, not re-derived here. */
@@ -45,7 +45,8 @@ export default function ReportPanel() {
     // same belt-and-suspenders shape ComputePanel's own handleCompute
     // already uses (`if (disabled) return`).
     if (status === 'loading') return
-    dispatch({ type: 'REPORT_LOADING' })
+    const requestId = newRequestId()
+    dispatch({ type: 'REPORT_LOADING', requestId })
     try {
       const request = surfaceRequest(state)
       const payload = {
@@ -55,9 +56,9 @@ export default function ReportPanel() {
         hybas_id: state.aoi.source === 'basin' ? state.aoi.basinId : null,
         support_status: basinSupportStatus(state),
       }
-      dispatch({ type: 'REPORT_LOADED', result: await generateReport(payload) })
+      dispatch({ type: 'REPORT_LOADED', requestId, result: await generateReport(payload) })
     } catch (err) {
-      dispatch({ type: 'REPORT_ERROR', error: err })
+      dispatch({ type: 'REPORT_ERROR', requestId, error: err })
     }
   }
 
@@ -71,10 +72,10 @@ export default function ReportPanel() {
       >
         {status === 'loading' ? 'Generating report…' : result ? 'Regenerate report' : 'Generate report'}
       </button>
-      {status === 'loading' && (
+      {!import.meta.env.VITE_NO_SERVER && status === 'loading' && (
         <p className="panel__hint">
           Building the full report — classifying every building in the AOI against the hazard surface, which takes
-          longer than the risk surface itself.
+          longer than the susceptibility map itself.
         </p>
       )}
       {status === 'error' && (

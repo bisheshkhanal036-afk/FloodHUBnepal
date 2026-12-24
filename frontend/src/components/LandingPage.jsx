@@ -121,14 +121,19 @@ export default function LandingPage({ onLaunch }) {
           <h1 className="hero__title">
             <BrandMark variant="hero" as="span" />
           </h1>
-          <p className="hero__tagline">Multi-criteria flood risk mapping for Nepal</p>
+          <p className="hero__tagline">Flood susceptibility mapping for Nepal</p>
 
           <HeroGraphic />
 
           <p className="hero__description">
             Draw an area, select a hydrological basin, or select a district, weigh the physical and exposure
             factors that matter most through structured pairwise comparison, and generate a transparent, per-pixel
-            risk surface built from elevation, slope, drainage, land cover, and built-environment data.
+            susceptibility map built from elevation, slope, drainage, land cover, and built-environment data.
+          </p>
+          <p className="hero__description" role="note">
+            <strong>Not a flood warning.</strong> Khola compares places within the area you choose. It does not predict
+            the probability, depth or timing of a flood, and it has not been peer reviewed. For warnings, follow
+            DHM (hydrology.gov.np) and local authorities.
           </p>
           <div className="hero__actions">
             <button type="button" className="button button--primary button--lg" onClick={onLaunch}>
@@ -156,7 +161,7 @@ export default function LandingPage({ onLaunch }) {
             weights, or manual sliders.
           </li>
           <li>
-            <strong>Compute</strong> — generates the per-pixel composite risk surface from your selections.
+            <strong>Compute</strong> — generates the per-pixel susceptibility map from your selections.
           </li>
           <li>
             <strong>Vulnerability report</strong> — hazard-class-tagged buildings, with per-class population and
@@ -167,10 +172,10 @@ export default function LandingPage({ onLaunch }) {
 
       <MethodScene id="what-is-ahp" eyebrow="The weighting method" heading="What is AHP?">
         <p className="method-scene__text">
-          Khola weighs flood risk using the Analytic Hierarchy Process (AHP) — a structured way to turn expert
+          Khola weighs flood susceptibility using the Analytic Hierarchy Process (AHP) — a structured way to turn expert
           judgment into numbers instead of a hidden formula. Each conditioning factor is reprojected onto a common
-          10&nbsp;m grid, reclassified into five ordinal risk classes, and combined as a weighted sum, where the
-          weights come from your own pairwise comparisons and are checked for logical consistency before they&rsquo;re
+          {import.meta.env.VITE_NO_SERVER ? 30 : 10}&nbsp;m grid, reclassified into five ordered classes, and
+          combined as a weighted sum, where the weights come from your own pairwise comparisons and are checked for logical consistency before they&rsquo;re
           ever used.
         </p>
         <p className="method-scene__equation" aria-label="R equals the sum over i of w sub i times class sub i">
@@ -194,14 +199,13 @@ export default function LandingPage({ onLaunch }) {
         </p>
       </MethodScene>
 
-      <MethodScene id="meteor-distinction" eyebrow="One dataset, two roles" heading="Criterion vs. validation">
+      <MethodScene id="meteor-distinction" eyebrow="One dataset, two roles" heading="Criterion vs. comparison">
         <p className="method-scene__text">
           METEOR&rsquo;s modeled flood hazard maps can be used two different ways here, and they are not the same
           thing. As a <strong>criterion</strong>, METEOR&rsquo;s modeled water depth becomes one weighted input
-          blended into your own composite score, alongside terrain, land cover, rainfall, and exposure. As{' '}
-          <strong>validation</strong>, the same data is shown as a live, independent overlay directly on the map —
-          never blended into your score — so you can visually sanity-check your own computed risk surface against a
-          third party&rsquo;s model, since METEOR is itself a modeled estimate, not ground truth.
+          blended into your own composite score, alongside terrain, land cover, rainfall, and exposure. As a{' '}
+          <strong>comparison</strong>, it shows how far your map agrees with another model. That is agreement, not
+          accuracy.{!import.meta.env.VITE_NO_SERVER && ' The same maps can also be shown as a separate layer on the map.'}
         </p>
       </MethodScene>
 
@@ -212,16 +216,18 @@ export default function LandingPage({ onLaunch }) {
           {TEAM_CREDITS.map((person) => (
             <div className="team-showcase__card" key={person.id}>
               {person.photo ? (
-                <img className="team-showcase__photo" src={person.photo} alt={person.name} />
+                <img className="team-showcase__photo" src={person.photo} alt={person.name} loading="lazy" />
               ) : (
                 <div className="team-showcase__avatar" aria-hidden="true">
                   {person.name.charAt(0)}
                 </div>
               )}
               <div className="team-showcase__name">{person.name}</div>
-              <a className="team-showcase__email" href={`mailto:${person.email}`}>
-                {person.email}
-              </a>
+              {person.email && (
+                <a className="team-showcase__email" href={`mailto:${person.email}`}>
+                  {person.email}
+                </a>
+              )}
               {person.linkedin && (
                 <a className="team-showcase__linkedin" href={person.linkedin} target="_blank" rel="noreferrer">
                   LinkedIn ↗

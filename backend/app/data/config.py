@@ -45,7 +45,7 @@ LOCAL_METEOR_FLOOD_DIR = DATA_DIR / "raw" / "meteor_flood"
 CHIRPS_NODATA = -9999.0
 CHIRPS_ANNUAL_NORMALS_URL = os.environ.get(
     "CHIRPS_ANNUAL_NORMALS_URL",
-    "https://data.chc.ucsb.edu/products/CHIRPS-2.0/global_annual/tifs/chirps-v2.0.1981-2024.44yrs.tif",
+    "https://data.chc.ucsb.edu/products/CHIRPS/v2.0/global_annual/tifs/chirps-v2.0.1981-2024.44yrs.tif",
 )
 
 # soil.py's cloud fallback: OpenLandMap's global sand-content GeoTIFF
@@ -389,8 +389,8 @@ VALIDATION_EVENTS = {
             "United Nations Satellite Centre (UNOSAT). Satellite detected water extent, "
             "Koshi and Madhesh Provinces, Nepal, as of 27 September 2024 (Sentinel-1 SAR, "
             "acquired 27 Sep 2024 00:11 UTC). Licensed CC BY-SA. "
-            "https://data.humdata.org/dataset/flood-impact-assessment-of-the-capital-city-of-"
-            "kathmandu-bagmati-province-nepal-as-of-30-s"
+            "https://data.humdata.org/dataset/satellite-detected-water-extent-koshi-and-"
+            "madhesh-provinces-nepal-as-of-27-september-2024"
         ),
     },
     # nepal_bipad_flood_points: a POINT inventory, not a filled extent
@@ -438,7 +438,7 @@ VALIDATION_EVENTS = {
             "https://bipadportal.gov.np/"
         ),
     },
-    # nepal_2024_west_eosrs: EOS Data Analytics (EOS-RS) Sentinel-1 Flood
+    # nepal_2024_west_eosrs: Earth Observatory of Singapore (EOS-RS) Sentinel-1 Flood
     # Proxy Map, acquired 12 July 2024, v0.5 -- covers the July 2024
     # monsoon flooding in far-western/Karnali Nepal, NOT the Terai
     # (bounds verified directly: 79.45-82.59E, 27.60-30.94N -- Karnali/
@@ -453,13 +453,16 @@ VALIDATION_EVENTS = {
         "label": "Nepal floods, 12 Jul 2024 (Karnali/Sudurpaschim, EOS-RS Flood Proxy Map)",
         "path": "EOS-RS_20240712_FPM_S1_Nepal_Floods_v0.5_shp/EOS-RS_20240712_FPM_S1_Nepal_Floods_v0.5_shp.shp",
         "attribution": (
-            "EOS Data Analytics (EOS-RS). Sentinel-1 SAR Flood Proxy Map, Nepal, "
-            "acquired 12 July 2024, v0.5."
+            "Earth Observatory of Singapore - Remote Sensing Lab (EOS-RS). Contains modified "
+            "Copernicus Sentinel data (2023-2024). EOS-RS Flood Proxy Map: Nepal, Floods, "
+            "12 Jul 2024, v0.5. https://sentinel-asia.org/EO/2024/article20240707NP.html"
         ),
     },
     # nepal_2024_west_mbrsc: Mohammed Bin Rashid Space Centre (MBRSC,
-    # UAE) flood map, derived from imagery dated 7-8 July 2024 (per the
-    # shapefile's own ArcGIS lineage metadata and folder/file naming) --
+    # UAE) flood map of Kanchanpur District, Sudurpashchim Province: water
+    # on 8 July 2024 against 21 May 2024, both Sentinel-1. Shared through
+    # Sentinel Asia, whose site policy, like that for EOS-RS above, does
+    # not allow modified copies without the provider's permission --
     # the same July 2024 western-Nepal flood event nepal_2024_west_eosrs
     # covers, from an independent provider/methodology (ArcGIS raster
     # classification -> polygon, not EOS-RS's own Sentinel-1 proxy
@@ -473,11 +476,13 @@ VALIDATION_EVENTS = {
     # metadata, same "not formally verified" caveat as
     # nepal_2024_west_eosrs above.
     "nepal_2024_west_mbrsc": {
-        "label": "Nepal floods, 8 Jul 2024 (Karnali, MBRSC flood map)",
+        "label": "Nepal floods, 8 Jul 2024 (Kanchanpur, Sudurpashchim, MBRSC flood map)",
         "path": "MBRSC_NEPAL_FLOOD_08TH_JULY_SHP/NEPAL_FLOOD_08TH_JULY.shp",
         "attribution": (
-            "Mohammed Bin Rashid Space Centre (MBRSC). Nepal flood extent map, "
-            "imagery dated 7-8 July 2024."
+            "Mohammed Bin Rashid Space Centre (MBRSC), via Sentinel Asia. Detected Flood Water in "
+            "Sudurpashchim Province, Nepal, as observed by Sentinel-1 on 8 July 2024. Image courtesy "
+            "Sentinel Hub; contains modified Copernicus Sentinel data (2024). "
+            "https://sentinel-asia.org/EO/2024/article20240707NP.html"
         ),
     },
     # rasuwa_2026: this project's own hand-digitized flood extent for the
@@ -494,9 +499,11 @@ VALIDATION_EVENTS = {
         "label": "Nepal floods, 26 Aug 2026 (Rasuwa/Bhote Koshi-Trishuli-Narayani corridor)",
         "path": "Rasuwa 2026/Rasuwa-2026.shp",
         "attribution": (
-            "FloodHUB project team. Hand-digitized post-event flood extent, Rasuwa/Bhote "
-            "Koshi-Trishuli-Narayani corridor flood of 26 August 2026, digitized against "
-            "post-event imagery."
+            "Khola project team. Hand-digitized post-event flood extent, Rasuwa/Bhote "
+            "Koshi-Trishuli-Narayani corridor flood of 26 August 2026, digitized from "
+            "PlanetScope images. Imagery © 2026 Planet Labs PBC, from the Planet Crisis "
+            "Response Program, licensed CC BY-NC 4.0 (non-commercial use only). "
+            "https://source.coop/planet/disasterdata/nepal-flash-flood-2026-08-26"
         ),
     },
     # nepal_2026_emsr927: Copernicus Emergency Management Service
@@ -541,13 +548,10 @@ VALIDATION_EVENTS = {
     # "document, don't hide" pattern this file already uses for every
     # other caveated event above.
     #
-    # License not formally verified against a specific open license the
-    # way nepal_2024_terai's CC BY-SA is -- the product's own metadata
-    # only points to Copernicus EMS's general copyright-notice page
-    # (http://emergency.copernicus.eu/mapping/ems/cite-copernicus-ems-
-    # mapping-portal); used here as a named EU agency's public rapid-
-    # mapping product with full attribution, same caveat class as
-    # nepal_2024_west_eosrs/nepal_2024_west_mbrsc above.
+    # Copernicus EMS allows copies, changes and redistribution if the
+    # source is named as in its citation guidelines
+    # (https://mapping.emergency.copernicus.eu/terms-and-conditions/),
+    # and lists this activation as not sensitive.
     "nepal_2026_emsr927": {
         "label": "Nepal floods, 26 Aug 2026 (Copernicus EMSR927, landslide-triggered debris flow, AOI01-03)",
         "path": [
@@ -556,10 +560,10 @@ VALIDATION_EVENTS = {
             "EMSR927_AOI03_GRA_PRODUCT_v1/EMSR927_AOI03_GRA_PRODUCT_observedEventA_v1.shp",
         ],
         "attribution": (
-            "Copernicus Emergency Management Service (© European Union), Rapid Mapping "
-            "activation EMSR927, Grading product, AOI01-AOI03 observed event extent, created "
-            "27 August 2026. Full copyright notice: "
-            "http://emergency.copernicus.eu/mapping/ems/cite-copernicus-ems-mapping-portal"
+            "Copernicus Emergency Management Service (© 2026 European Union), [EMSR927] Syapru Besi "
+            "(AOI01): Grading Map; [EMSR927] Timure (AOI02): Grading Map; [EMSR927] Bidur (AOI03): "
+            "Grading Map. https://mapping.emergency.copernicus.eu/activations/EMSR927/. Observed event "
+            "extent only, simplified. Provided for information only, without warranty."
         ),
     },
 }

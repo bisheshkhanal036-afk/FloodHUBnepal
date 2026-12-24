@@ -10,19 +10,10 @@ basins routinely exceed 500 km^2, which rejected legitimate basin
 selections outright). A request whose bbox-only AOI exceeds the cap is
 rejected with a clear 422, not silently clipped.
 
-A basin selection (any AOI with `polygon` set) is EXEMPT from the cap
-entirely, at the user's explicit request -- a hand-drawn rectangle can
-be arbitrarily (and often accidentally) large, but a basin is a real,
-fixed-size hydrological unit; capping it means some legitimate basins
-could never be analyzed at all no matter how the cap is tuned. This does
-carry a real cost/memory risk this module does not otherwise guard
-against: a very large basin (Nepal has some in the multi-thousand-km^2
-range) means a proportionally large 10m-resolution grid -- tens to
-hundreds of millions of pixels -- for every criterion raster in the
-request, which can be genuinely slow and memory-heavy. Accepted here as
-a deliberate tradeoff, not an oversight; a future phase could reintroduce
-a (much higher) sanity ceiling or a resolution back-off for very large
-basins specifically, if that turns out to matter in practice.
+An AOI with `polygon` set (a basin, district or imported shape) may exceed
+that cap, but its bounding box may not exceed MAX_GRID_KM2. The bounding box
+is what counts because every layer is computed on a 10 m grid covering all
+of it: memory grows by roughly 1 GB per 1,000 km^2.
 
 `polygon` is optional and additive: omitting it (the original shape of
 this model) gives a plain bbox-only AOI exactly as before. Passing a
@@ -34,40 +25,36 @@ selection round-trips into POST /api/overlay/compute unchanged.
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, FiniteFloat, model_validator
 from shapely.geometry import shape
 
 from app.data.aoi import AOI
 
 MAX_AREA_KM2 = 1000.0
+MAX_GRID_KM2 = float(os.environ.get("MAX_GRID_KM2", "3000"))
 
 
 class AOIInput(BaseModel):
-    bbox: list[float] = Field(..., min_length=4, max_length=4, description="[minx, miny, maxx, maxy] in EPSG:4326.")
+    bbox: list[FiniteFloat] = Field(..., min_length=4, max_length=4, description="[minx, miny, maxx, maxy] in EPSG:4326.")
     polygon: dict[str, Any] | None = Field(
         None,
         description=(
             "Optional GeoJSON Polygon/MultiPolygon geometry, EPSG:4326 (e.g. from a basin "
-            "selection). Omit for a plain bbox-only AOI. An AOI with polygon set is exempt "
-            "from the area cap (see this module's docstring)."
+            "selection). Omit for a plain bbox-only AOI. An AOI with polygon set has a "
+            "higher area cap (see this module's docstring)."
         ),
     )
 
     @model_validator(mode="after")
     def _check_area_cap(self) -> "AOIInput":
-        # A basin selection (polygon set) is exempt from the cap
-        # entirely -- see module docstring. Only a plain bbox-only AOI
-        # (a hand-drawn rectangle) is checked.
-        if self.polygon is not None:
-            return self
-        area_km2 = self.to_domain().area_km2
-        if area_km2 > MAX_AREA_KM2:
-            raise ValueError(
-                f"AOI area {area_km2:.1f} km² exceeds the {MAX_AREA_KM2:.0f} km² cap "
-                "(schemas/aoi.schema.json, max_area_km2); request a smaller bbox"
-            )
+        grid_km2 = AOI(bbox_4326=tuple(self.bbox)).area_km2
+        cap = MAX_AREA_KM2 if self.polygon is None else MAX_GRID_KM2
+        if not grid_km2 <= cap:  # "not <=" also refuses NaN
+            what = "AOI area" if self.polygon is None else "the area's bounding box"
+            raise ValueError(f"{what} {grid_km2:.1f} km² exceeds the {cap:.0f} km² cap; choose a smaller area")
         return self
 
     def to_domain(self) -> AOI:

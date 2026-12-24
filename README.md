@@ -2,138 +2,154 @@
 
 <img src="ICON.png" alt="Khola logo" width="96">
 
-# Khola: flood susceptibility mapping for Nepal
+# Khola
 
-**An open, GIS-based tool to build, test and export flood susceptibility maps from terrain, river, rainfall and land-surface data.**
+**Open flood susceptibility mapping for Nepal**
 
+Choose an area, combine terrain, river, rainfall and land-surface data, and check the map against recorded floods. It all runs in your browser.
+
+[![Use Khola](https://img.shields.io/badge/Use_Khola-online-1f7a8c)](https://bisheshkhanal036-afk.github.io/khola/)
+[![Code licence: MIT](https://img.shields.io/badge/code-MIT-blue)](LICENSE)
+[![Data licences](https://img.shields.io/badge/data-see_licences-lightgrey)](DATA-LICENCES.txt)
+[![Cite](https://img.shields.io/badge/cite-CITATION.cff-orange)](CITATION.cff)
+
+[Use it](https://bisheshkhanal036-afk.github.io/khola/) ·
 [Features](#features) ·
-[Background](#background) ·
 [Methods](#methods) ·
+[Data](#data) ·
 [Validation](#validation) ·
+[Limitations](#limitations) ·
 [Run it](#run-it) ·
-[Static demo](https://bisheshkhanal036-afk.github.io/FloodHUBnepal/)
+[Cite](#cite)
 
 </div>
 
-![Flood susceptibility map of the Kathmandu Valley in Khola, with the valley floor and river corridors in red and the surrounding hills in green](docs/figures/kathmandu-map.jpg)
+![Khola in a browser, showing a flood susceptibility map of the Kathmandu Valley](docs/figures/khola-research-tool.jpg)
 
-*Kathmandu Valley (about 725 km²) mapped in Khola from five terrain and drainage criteria. Green is lower susceptibility, red is higher. Grey gaps have no valid value for at least one criterion.*
-
-Khola takes you from choosing an area to a map you can check against recorded floods and open in any GIS. Every choice that shapes the map, including the criteria, class breaks and weights, is visible and can be changed.
+*The research tool with a map of the Kathmandu Valley from five terrain and drainage criteria. Green is lower susceptibility and red is higher.*
 
 > [!IMPORTANT]
-> Khola maps *relative susceptibility*: which places are more flood-prone than others in the chosen area. It does not predict flood probability, depth or timing, and it is not a warning service. Use it for research and early screening, together with local knowledge and hydraulic modelling where decisions affect safety.
+> Khola maps *relative susceptibility*: which places are more flood-prone than others in the chosen area. It does not predict flood probability, depth or timing. **It is not a flood warning service, and it has not been peer reviewed.** Where decisions affect safety, use it only together with local knowledge and hydraulic modelling.
 
 ## Features
 
 | Step | What you can do |
 |---|---|
-| **1. Choose an area** | Draw a rectangle (up to 1,000 km²), pick a river basin or district, or import a boundary file |
-| **2. Select criteria** | Combine up to 15 layers covering terrain, water, land, infrastructure and exposure |
-| **3. Set class breaks** | Quantile, Jenks natural breaks, equal interval or your own values, calculated for your area |
+| **1. Choose an area** | Draw a rectangle, pick one of 77 districts or a river basin, or import a boundary file |
+| **2. Select criteria** | Combine up to 13 layers covering terrain, water, land, infrastructure and exposure |
+| **3. Set class breaks** | Jenks natural breaks, quantiles, equal intervals or your own values, calculated for your area |
 | **4. Set weights** | Equal weights, your own values, or AHP pairwise comparison with a consistency check (CR < 0.10) |
-| **5. Map** | Compute a continuous score and five susceptibility classes on a 10 m grid |
-| **6. Validate** | Score the map against observed floods in Nepal, using AUC and flood frequency per class |
+| **5. Map** | Compute a continuous score and five susceptibility classes |
+| **6. Validate** | Compare the map with observed floods, using the success-rate curve and the flooded share of each class |
 | **7. Use the results** | Download GeoTIFFs, report area, population and buildings by class, and screen candidate shelter sites |
 
-**Citizen Mode** offers a simpler view of the Kathmandu Valley: tap a place and get a plain-language result in English or Nepali.
+**Citizen Mode** is a simpler view of the Kathmandu Valley. Tap a place to get a plain-language result in English or Nepali.
 
-## Background
-
-Floods depend on where water collects and how easily it drains. GIS-based multi-criteria analysis captures this by scoring layers such as elevation, slope and drainage, then combining them into one map [1]. The analytic hierarchy process (AHP) is a common way to set each layer's weight [2]. It has been used for flood mapping in Nepal, including the Kathmandu Valley [3], the Bagmati [4], Indrawati [5] and Koshi [6] basins.
-
-Khola is built around three problems in this kind of mapping:
-
-- **Class breaks do not always transfer.** Breaks published for the whole Bagmati basin put 57% of the Kathmandu Valley in a single elevation class and left the highest-risk class empty. Khola can calculate breaks from the area being mapped.
-- **Distance to a river can miss local drainage.** Height above nearest drainage (HAND) measures how far ground sits above the channel it drains to [7]. Khola includes it as a criterion.
-- **Maps are often hard to check.** Khola builds validation against recorded floods into the workflow.
+![Citizen Mode, showing the result for one place in the Kathmandu Valley](docs/figures/khola-citizen-mode.jpg)
 
 ## Methods
 
 ```mermaid
-flowchart TB
-    A[Area of interest] --> B[Align layers to a 10 m grid]
+flowchart LR
+    A[Area of interest] --> B[Layers on one grid]
     B --> C[Score each criterion 1 to 5]
-    C --> D[Combine with weights]
+    C --> D[Weighted sum]
     D --> E[Susceptibility map]
     E --> F[Validation against observed floods]
-    E --> G[GeoTIFFs, reports and shelter screening]
+    E --> G[GeoTIFFs, reports, shelter screening]
 ```
 
-1. **Alignment.** Layers are projected to UTM Zone 45N on a shared 10 m grid. Continuous layers use bilinear resampling and categories use nearest neighbour. This aligns the data but does not add detail to coarser sources.
-2. **Scoring.** Each criterion is ranked into classes from 1 (lowest susceptibility) to 5 (highest).
-3. **Combination.** The score is the weighted sum *S = Σ wⱼcⱼ*, rescaled to 0–1, with weights that add up to 1.
-4. **Missing data.** Nodata values must be declared for each layer, so gaps are not silently treated as real values.
-5. **Validation.** The success-rate curve [8] shows how much observed flooding falls in the highest-ranked land. An AUC of 0.5 is no better than chance and 1.0 is perfect.
+Khola uses GIS-based multi-criteria analysis [1], an approach already applied to floods in the Kathmandu Valley [3] and the Bagmati [4], Indrawati [5] and Koshi [6] basins.
 
-<details>
-<summary><b>Criteria and data sources</b></summary>
+1. **Alignment.** All layers share one grid in UTM Zone 45N (EPSG:32645). Resampling aligns the data but does not add detail to coarser sources.
+2. **Scoring.** Each criterion is divided into classes from 1 (lowest susceptibility) to 5 (highest). By default the breaks come from the chosen area, because published breaks do not always transfer: those for the whole Bagmati basin put 57% of the Kathmandu Valley in a single elevation class.
+3. **Weights.** Weights are equal, set by the user, or derived by the analytic hierarchy process [2].
+4. **Combination.** The score is the weighted sum *S = Σ wⱼcⱼ*, with weights that add up to 1.
+5. **Missing data.** A cell with no value for any chosen criterion is left blank. Gaps are never treated as real values.
+6. **Validation.** The success-rate curve [8] shows how much observed flooding falls in the highest-ranked land. An area under the curve (AUC) of 0.5 is no better than chance and 1.0 is perfect.
 
-| Group | Criteria | Source |
+Height above nearest drainage (HAND) [7] is included because distance to a river can miss local drainage: HAND measures how far ground sits above the channel it drains to.
+
+### Two versions
+
+This repository holds both versions of Khola. The one [online](https://bisheshkhanal036-afk.github.io/khola/) is the browser version.
+
+| | Browser version (online) | Server version |
 |---|---|---|
-| Terrain | Elevation, slope, topographic wetness index, HAND | Copernicus GLO-30 |
-| Water | Distance to river | OpenStreetMap |
-| | Drainage density | Copernicus GLO-30 |
-| | Annual and recent 7-day rainfall | CHIRPS |
-| | Modelled flood hazard (optional) | METEOR |
-| Land | Land cover | ESA WorldCover |
-| | Vegetation (NDVI) | Sentinel-2 |
-| | Soil sand content | OpenLandMap |
-| Infrastructure | Distance to road | OpenStreetMap |
-| Exposure | Building density | OpenStreetMap |
-| | Population density | HRSL |
+| Runs on | The visitor's own device | A server with Docker |
+| Grid | 30 m | 10 m |
+| Elevation | Google GEM-15, gaps filled from Copernicus GLO-30 | Copernicus GLO-30 |
+| Largest area | 15,000 km² (its bounding box) | 1,000 km² drawn |
+| Population | HRSL, scaled in each district to the UNFPA 2023 projection | HRSL, not adjusted to official totals |
+| NDVI and recent rainfall | No | Yes |
+| Automatic class breaks | From land inside the area only | From the box around the area |
+| Tied scores in the AUC | Shared evenly | Counted in map order |
 
-Exposure and access layers describe who or what could be affected, not where water goes. Leave them out for a map of physical susceptibility only. If you use METEOR as a criterion, do not also use it as the comparison.
+## Data
 
-Validation data include satellite flood maps from UNOSAT, EOS-RS and Copernicus EMS, and incident records from the BIPAD portal. Each source keeps its own licence. Raw data are not included in this repository.
+| Group | Criterion | Source of the online layer | Licence |
+|---|---|---|---|
+| Terrain | Elevation, slope, topographic wetness index, HAND | Google GEM-15 v1.1, with Copernicus GLO-30 | CC BY 4.0; Copernicus terms |
+| Water | Drainage density | Same as terrain | Same as terrain |
+| | Distance to river | OpenStreetMap | ODbL 1.0 |
+| | Annual rainfall | CHIRPS 2.0 | Public domain |
+| | Modelled flood hazard (optional) | METEOR | ODbL 1.0 |
+| Land | Land cover | ESA WorldCover 2021 | CC BY 4.0 |
+| | Soil sand content | OpenLandMap | CC BY-SA 4.0 |
+| Infrastructure | Distance to road | OpenStreetMap | ODbL 1.0 |
+| Exposure | Building density | OpenStreetMap | ODbL 1.0 |
+| | Population density | HRSL, scaled to UNFPA projections | CC BY 4.0; CC BY 3.0 IGO |
 
-</details>
+The exposure and infrastructure layers describe who or what could be affected, not where water goes. Leave them out for a map of physical susceptibility only. If you use METEOR as a criterion, do not also use it to check the map.
+
+The full credits are in [DATA-LICENCES.txt](DATA-LICENCES.txt). The prepared layers are in [khola-data-1](https://github.com/bisheshkhanal036-afk/khola-data-1) and [khola-data-2](https://github.com/bisheshkhanal036-afk/khola-data-2).
 
 ## Validation
 
-### Kathmandu Valley
-
-We checked the map at the top of this page with the tool's own validation step:
+These figures are for the Kathmandu Valley, from the server version with five terrain and drainage criteria:
 
 | Check | Result |
 |---|---|
-| **Recorded flood incidents** (BIPAD, 2011–2026) | AUC **0.77**, across 42 flooded map cells |
+| **Recorded flood incidents** (BIPAD, 2011–2026) | AUC **0.77**, across 42 flooded map cells (126 records, many at the same place) |
 | **Share of those cells in the High and Very High classes** | **31 of 42 (74%)**, on 38% of the mapped land |
-| **Flood frequency by class** | Rises at every step from Very Low to Very High |
 | **Agreement with the METEOR flood model** (1-in-100-year river flood) | AUC **0.91** |
 
-The settings for this map were chosen using the same incident records, so 0.77 shows how well it *fits* them, not how it would do on new floods. METEOR is another model, so that row shows agreement, not accuracy.
+Citizen Mode in the browser version scores **0.75** against the same kind of records, in 43 cells.
 
-### Across Nepal
+**How to read them**
 
-A separate study tested the approach in basins that were not used to design it. Performance depended strongly on the event:
+- The settings were chosen using the same incident records. The scores show how well the maps *fit* past floods, not how they would do on new ones.
+- With only 42 cells, 0.77 is uncertain: its 95% range is about 0.71 to 0.82.
+- METEOR is another model, so that row shows agreement, not accuracy.
+- Results vary a lot from place to place. The maps match recorded floods well in some steep river valleys and much less well on the plains.
 
-| Flood event | Basins | AUC |
-|---|---|---|
-| Rasuwa 2026 | 1 | 0.85 |
-| Terai 2024 | 2 | 0.85 |
-| Other BIPAD incidents | 8 | 0.56 |
-| Far-west 2024 | 45 | 0.55 |
+**Validate the map in your own area before relying on it.** How these figures were reached, including mistakes found and corrected on the way, is recorded in [VALIDATION_PROCESS.md](VALIDATION_PROCESS.md).
 
-*Equal weights over eight criteria. Results near 0.5 are little better than chance.*
+## Limitations
 
-**Validate the map in your own area before relying on it.** The study also found that published expert weights had no consistent advantage over equal weights, so equal weights are a sensible starting point. [Read the weighting study](docs/weighting-study.md).
-
-### Known limitations
-
+- Classes compare places within the chosen area. The same place can change class when the area changes.
+- A 30 m cell is larger than most houses. Building dots take the class of their cell and are not an assessment of a building.
 - Incident records favour populated places, and satellite flood maps can miss or misplace water.
-- The Rasuwa footprint includes debris-flow damage, not only flooding.
-- Population totals in reports are not adjusted to the census and can be well above official figures.
+- The Rasuwa 2026 footprint includes debris-flow damage, not only flooding.
 - Shelter results are candidate buildings only. They have not been checked for access, capacity, ownership or structural safety.
-- The tool has not been peer reviewed.
+- Buildings, roads and rivers missing from OpenStreetMap are missing here too.
+- A fluent reader has not yet checked all of the Nepali text.
 
 ## Run it
 
-You need [Docker](https://www.docker.com/).
+**To use Khola, you do not need to install anything:** open <https://bisheshkhanal036-afk.github.io/khola/>.
+
+<details>
+<summary><b>Browser version: build and publish your own copy</b></summary>
+
+[docs/browser-version.md](docs/browser-version.md) explains how to prepare the map layers, build the site, check it and publish it on GitHub Pages.
+
+</details>
+
+<details>
+<summary><b>Server version: run it with Docker</b></summary>
 
 ```bash
-git clone https://github.com/bisheshkhanal036-afk/FloodHUBnepal.git
-cd FloodHUBnepal
 docker compose up --build
 ```
 
@@ -141,25 +157,58 @@ Open <http://localhost:5173> for the app, or <http://localhost:8000/docs> for th
 
 Elevation, land cover and several other layers download when needed, so the first run is slower. Basin and district selection, rivers, roads, buildings and validation need local files that are not included here. See [the data configuration](backend/app/data/config.py) for sources and paths.
 
+To host it publicly, on a server with your domain pointing to it and ports 80 and 443 open:
+
+```bash
+SITE_ADDRESS=your-domain.org docker compose -f compose.prod.yml up -d --build
+```
+
+This sets up HTTPS automatically and limits map size, simultaneous jobs, requests per visitor and disk use. See [`.env.example`](.env.example) for the settings and memory needs.
+
+</details>
+
+<details>
+<summary><b>Tests</b></summary>
+
+```bash
+cd frontend && npm ci && npx vitest run
+cd backend && python -m pytest
+```
+
+</details>
+
 ### Repository layout
 
 | Path | Contents |
 |---|---|
-| [`backend/`](backend) | FastAPI service: data layers, AHP, mapping, validation and tests |
 | [`frontend/`](frontend) | React and MapLibre web app |
+| [`frontend/src/browser/`](frontend/src/browser) | The calculations of the browser version |
+| [`backend/`](backend) | FastAPI service of the server version, and its tests |
+| [`backend/scripts/`](backend/scripts) | Preparation of the national map layers |
+| [`scripts/`](scripts) | Checks and staging before publishing |
 | [`schemas/`](schemas) | Shared data contracts |
 | [`SPEC.md`](SPEC.md) | Technical conventions |
-| [`docs/weighting-study.md`](docs/weighting-study.md) | Study comparing expert and equal weights |
 
-## Team
+### Related repositories
 
-Aayush Roka · Bishesh Khanal · Anuj Thapa
+| Repository | Contents |
+|---|---|
+| [khola](https://github.com/bisheshkhanal036-afk/khola) | The published website |
+| [khola-data-1](https://github.com/bisheshkhanal036-afk/khola-data-1), [khola-data-2](https://github.com/bisheshkhanal036-afk/khola-data-2) | The map layers that the website reads |
 
-To cite Khola, please reference this repository and the date you accessed it. A manuscript is in preparation.
+An [earlier demo](https://bisheshkhanal036-afk.github.io/FloodHUBnepal/) with fixed example maps is also still online.
 
-## License
+## Cite
 
-Released under the [MIT License](LICENSE). Third-party data keep their own licences.
+> Khanal, B., Roka, A., & Thapa, A. (2026). *Khola: flood susceptibility mapping for Nepal in the browser* (Version 1.0.0) [Computer software]. https://bisheshkhanal036-afk.github.io/khola/
+
+The same details are in [CITATION.cff](CITATION.cff). Please also credit the [sources of the data](DATA-LICENCES.txt) you use.
+
+## Licence
+
+The code is under the [MIT License](LICENSE). It does not cover the data, which keep their own licences. The named waterways of the Kathmandu Valley in `ktm_waterways.json` and `ktm_named_waterways.geojson` are © OpenStreetMap contributors, under the [ODbL](https://www.openstreetmap.org/copyright).
+
+The flood incident records from Nepal's BIPAD portal are not included, so Citizen Mode does not list past floods near a place. The Rasuwa 2026 flood map in the online data is for non-commercial use only.
 
 ## References
 

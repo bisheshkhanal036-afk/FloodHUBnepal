@@ -12,8 +12,8 @@
 import { useEffect } from 'react'
 import { computeCriterionBreaks } from '../api/client'
 import { WORLDCOVER_LABELS } from '../config/criteria'
-import { breaksToRules, selectClassificationMethod } from '../lib/classification'
-import { useAppState } from '../state/AppStateContext'
+import { breaksToRules, isIncreasing, selectClassificationMethod } from '../lib/classification'
+import { newRequestId, useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 import ReclassificationTable from './ReclassificationTable'
 
@@ -58,17 +58,15 @@ function ContinuousEditor({ criterion, entry, aoi, streamThresholdCells, dispatc
   // send its current value whenever a fetch does happen.
   function fetchBreaks() {
     if (!aoi) return
-    dispatch({ type: 'CLASSIFICATION_BREAKS_LOADING', id: criterion.id })
+    const request = { id: criterion.id, requestId: newRequestId() }
+    dispatch({ type: 'CLASSIFICATION_BREAKS_LOADING', ...request })
     computeCriterionBreaks({
       aoi: { bbox: aoi.bbox, polygon: aoi.polygon || null },
       source: criterion.id,
       stream_threshold_cells: streamThresholdCells,
     })
-      .then((data) => {
-        dispatch({ type: 'CLASSIFICATION_BREAKS_LOADED', id: criterion.id, data })
-        dispatch({ type: 'SET_CLASSIFICATION_BREAKS', id: criterion.id, breaks: data[method] })
-      })
-      .catch((error) => dispatch({ type: 'CLASSIFICATION_BREAKS_ERROR', id: criterion.id, error }))
+      .then((data) => dispatch({ type: 'CLASSIFICATION_BREAKS_LOADED', ...request, data }))
+      .catch((error) => dispatch({ type: 'CLASSIFICATION_BREAKS_ERROR', ...request, error }))
   }
 
   useEffect(() => {
@@ -92,7 +90,7 @@ function ContinuousEditor({ criterion, entry, aoi, streamThresholdCells, dispatc
     dispatch({ type: 'SET_CLASSIFICATION_BREAKS', id: criterion.id, breaks: next })
   }
 
-  const breaksAscending = breaks.every((b, i) => i === 0 || b > breaks[i - 1])
+  const breaksAscending = isIncreasing(breaks)
   const previewRules = breaksToRules(breaks, criterion.riskDirection)
 
   return (
@@ -110,6 +108,12 @@ function ContinuousEditor({ criterion, entry, aoi, streamThresholdCells, dispatc
         ))}
       </div>
 
+      {!aoi && method !== 'manual' && (
+        <p className="panel__hint">These are placeholders. The breaks are worked out once you choose an area.</p>
+      )}
+      {method === 'manual' && fetch.tooUniform && (
+        <p className="panel__hint">This layer hardly varies in your area, so standard breaks are used. Check that they suit it.</p>
+      )}
       {fetch.status === 'loading' && method !== 'manual' && (
         <p className="panel__hint">Computing {METHODS.find((m) => m.id === method).label.toLowerCase()} breaks…</p>
       )}

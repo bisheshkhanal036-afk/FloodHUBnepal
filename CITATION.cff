@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use Khola, please cite it as below.
+title: "Khola: flood susceptibility mapping for Nepal in the browser"
+type: software
+version: 1.0.0
+date-released: 2026-12-24
+license: MIT
+url: https://bisheshkhanal036-afk.github.io/khola/
+repository-code: https://github.com/bisheshkhanal036-afk/FloodHUBnepal
+authors:
+  - family-names: Khanal
+    given-names: Bishesh
+  - family-names: Roka
+    given-names: Aayush
+  - family-names: Thapa
+    given-names: Anuj

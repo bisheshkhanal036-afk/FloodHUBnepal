@@ -1,0 +1,48 @@
+# The public site. On a server whose domain points to it:
+#   SITE_ADDRESS=khola.example.org docker compose -f compose.prod.yml up -d --build
+# Settings are described in .env.example.
+name: khola
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    # Caddy is the only way in, so its X-Forwarded-For (the visitor's address) can be trusted.
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips "*"
+    mem_limit: ${BACKEND_MEMORY:-8g}
+    environment:
+      OSM_R2_BUILDINGS_URL: ${OSM_R2_BUILDINGS_URL:-}
+      OSM_R2_ROADS_URL: ${OSM_R2_ROADS_URL:-}
+      OSM_R2_WATERWAYS_URL: ${OSM_R2_WATERWAYS_URL:-}
+      MAX_GRID_KM2: ${MAX_GRID_KM2:-1000}
+      MAX_HEAVY_JOBS: ${MAX_HEAVY_JOBS:-1}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-240}
+      CACHE_MAX_GB: ${CACHE_MAX_GB:-20}
+    volumes:
+      - ${RAW_DATA_DIR:-./backend/data/raw}:/app/data/raw:ro
+      - cache:/app/data/cache
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+
+  web:
+    build:
+      context: ./frontend
+      target: production
+      args:
+        VITE_MAX_GRID_KM2: ${MAX_GRID_KM2:-1000}
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - certificates:/data
+    depends_on:
+      - backend
+
+volumes:
+  cache:
+  certificates:

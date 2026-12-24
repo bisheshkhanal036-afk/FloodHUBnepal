@@ -35,7 +35,9 @@ cleanly against numpy==2.1.2.
 from __future__ import annotations
 
 import hashlib
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from multiprocessing import get_context
 
 import numpy as np
 import pyproj
@@ -154,6 +156,21 @@ def _run_pysheds_pipeline(
     return acc, fdir, valid, np.asarray(inflated, dtype=np.float64)
 
 
+# About 100 km2, which blocks for roughly a second.
+_OWN_PROCESS_MIN_CELLS = 1_000_000
+
+
+def _route_flow(elevation: np.ndarray, *args) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """_run_pysheds_pipeline, in a process of its own for a large grid:
+    pysheds' compiled code holds Python's global lock, so in a thread it
+    stops the server answering anyone until it finishes.
+    """
+    if elevation.size < _OWN_PROCESS_MIN_CELLS:
+        return _run_pysheds_pipeline(elevation, *args)
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
+        return pool.submit(_run_pysheds_pipeline, elevation, *args).result()
+
+
 EDGE_RELIABILITY_WARNING = (
     "Computed over this AOI's bounding-box envelope, not a true watershed boundary "
     "(no polygon was supplied) — flow-accumulation-derived values may be underestimated near "
@@ -206,7 +223,7 @@ def compute_flow_accumulation(aoi: AOI) -> FlowAccumulationResult:
                 transform=dem.grid.transform,
                 invert=True,
             )
-        flow_acc, flow_dir, valid, elevation_conditioned = _run_pysheds_pipeline(
+        flow_acc, flow_dir, valid, elevation_conditioned = _route_flow(
             dem.elevation_m, dem.grid, dem.nodata, inside_mask
         )
 

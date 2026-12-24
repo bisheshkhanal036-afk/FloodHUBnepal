@@ -44,6 +44,7 @@ export default function PairwiseMatrixEditor({ items, labels, matrix, onChange }
               </span>
               <select
                 className="pairwise-row__select"
+                aria-label={`${rowLabel} compared with ${colLabel}`}
                 value={currentScale}
                 onChange={(e) => {
                   const k = Number(e.target.value)

@@ -14,6 +14,7 @@ from shapely.geometry import box
 from app.data import config
 from app.data.aoi import AOI
 from app.data.errors import DataSourceUnavailableError
+from app.overlay.validate import find_matching_events
 from app.data.validation_extent import get_observed_flood_mask, get_validation_extent_geojson, list_validation_events
 
 WGS84 = "EPSG:4326"
@@ -320,3 +321,41 @@ def test_real_validation_events_config_is_well_formed():
             # one of them a duplicate rather than a distinct source.
             assert p not in seen_paths, f"{key}'s path {p!r} is already used by another event"
             seen_paths.add(p)
+
+
+def _register_events(monkeypatch, tmp_path, **polygons):
+    local_dir = _register_event(monkeypatch, tmp_path, "unused", "unused.shp")
+    monkeypatch.setattr(
+        config,
+        "VALIDATION_EVENTS",
+        {key: {"label": key, "path": f"{key}.shp", "attribution": "x"} for key in [*polygons, "not_installed"]},
+    )
+    for key, polygon in polygons.items():
+        _write_fake_flood_extent_shp(local_dir / f"{key}.shp", [polygon])
+
+
+def test_matching_events_are_ranked_by_overlap_and_skip_far_or_missing_ones(test_aoi, monkeypatch, tmp_path):
+    minx, miny, maxx, maxy = test_aoi.bbox_4326
+    width = maxx - minx
+    _register_events(
+        monkeypatch,
+        tmp_path,
+        small=box(minx, miny, minx + width * 0.2, maxy),
+        far=box(10.0, 10.0, 10.1, 10.1),
+        large=box(minx, miny, minx + width * 0.8, maxy),
+    )
+
+    matches = find_matching_events(test_aoi)
+
+    assert [key for key, _ in matches] == ["large", "small"]
+    assert matches[0][1] > matches[1][1] > 0
+
+
+def test_flooding_in_the_bbox_but_outside_the_polygon_is_not_a_match(test_aoi, monkeypatch, tmp_path):
+    minx, miny, maxx, maxy = test_aoi.bbox_4326
+    midx = (minx + maxx) / 2
+    _register_events(monkeypatch, tmp_path, right=box(midx + (maxx - midx) / 2, miny, maxx, maxy))
+    left_half = AOI(test_aoi.bbox_4326, polygon=box(minx, miny, midx, maxy))
+
+    assert find_matching_events(test_aoi)
+    assert find_matching_events(left_half) == []

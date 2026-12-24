@@ -77,7 +77,7 @@ describe('defaultClassificationEntry', () => {
 
   it('seeds breaks (not riskClassByCode) for a continuous criterion', () => {
     const entry = defaultClassificationEntry(continuousCriterion)
-    expect(entry.method).toBe('manual')
+    expect(entry.method).toBe('jenks') // from the chosen area; the static breaks are placeholders
     expect(entry.breaks).toEqual([1, 2, 3, 4])
     expect(entry.riskClassByCode).toBeNull()
     expect(entry.fetch.status).toBe('idle')

@@ -6,13 +6,14 @@ classification computation report.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from app.data import config
 from app.data.errors import ReclassificationError
 from app.data.validation_extent import get_validation_extent_geojson, list_validation_events
+from app.limits import heavy_job
 
 from .breaks import compute_criterion_breaks
 from .errors import OverlayValidationError
@@ -28,6 +29,8 @@ from .models import (
     OverlayComputeResponse,
     ValidateRequest,
     ValidateResponse,
+    ValidationEventMatchOut,
+    ValidationEventMatchRequest,
     ValidationEventOut,
     VulnerabilityReportRequest,
     VulnerabilityReportResponse,
@@ -38,12 +41,15 @@ from .service import compute_overlay
 from .shelter_models import ShelterIdentificationRequest, ShelterIdentificationResponse
 from .shelters import identify_shelter_sites
 from .urls import ROUTER_PREFIX
-from .validate import validate_risk_surface
+from .validate import find_matching_events, validate_risk_surface
 
 router = APIRouter(prefix=ROUTER_PREFIX, tags=["overlay"])
 
+# /compute/stream takes its slot in its own worker thread instead (progress_stream.py).
+HEAVY = [Depends(heavy_job)]
 
-@router.post("/compute", response_model=OverlayComputeResponse)
+
+@router.post("/compute", response_model=OverlayComputeResponse, dependencies=HEAVY)
 def compute(payload: OverlayComputeRequest) -> OverlayComputeResponse:
     """Compute (or fetch from cache) the composite risk surface for one
     AOI, given a criteria list (with reclassification_rules) and Phase
@@ -91,7 +97,7 @@ def compute_stream(payload: OverlayComputeRequest) -> StreamingResponse:
     )
 
 
-@router.post("/criteria/breaks", response_model=CriterionBreaksResponse)
+@router.post("/criteria/breaks", response_model=CriterionBreaksResponse, dependencies=HEAVY)
 def criteria_breaks(payload: CriterionBreaksRequest) -> CriterionBreaksResponse:
     """Candidate reclassification break points for one criterion source
     over one AOI — equal-interval, quantile, and Jenks natural breaks
@@ -121,7 +127,17 @@ def validation_events() -> list[ValidationEventOut]:
     return [ValidationEventOut(key=key, label=label) for key, label in list_validation_events().items()]
 
 
-@router.get("/validation-events/{event}/extent.geojson")
+@router.post("/validation-events/matches", response_model=list[ValidationEventMatchOut], dependencies=HEAVY)
+def validation_event_matches(payload: ValidationEventMatchRequest) -> list[ValidationEventMatchOut]:
+    """The events with recorded flooding inside the AOI, largest overlap
+    first; empty if none. Needs only the AOI, so a caller can ask while the
+    risk surface is still being computed.
+    """
+    matches = find_matching_events(payload.aoi.to_domain())
+    return [ValidationEventMatchOut(key=key, flooded_pixel_count=count) for key, count in matches]
+
+
+@router.get("/validation-events/{event}/extent.geojson", dependencies=HEAVY)
 def validation_extent_geojson(event: str) -> dict:
     """The named event's real flood-extent polygon as GeoJSON, ready for
     a MapLibre GeoJSON source -- the reference-overlay counterpart to
@@ -151,7 +167,7 @@ def validation_extent_geojson(event: str) -> dict:
     return get_validation_extent_geojson(event)
 
 
-@router.post("/validate", response_model=ValidateResponse)
+@router.post("/validate", response_model=ValidateResponse, dependencies=HEAVY)
 def validate(payload: ValidateRequest) -> ValidateResponse:
     """Validates the same risk surface POST /compute would produce for
     this AOI/criteria/final_weights against a real satellite-observed
@@ -199,7 +215,7 @@ def validate(payload: ValidateRequest) -> ValidateResponse:
     )
 
 
-@router.post("/compare-meteor", response_model=CompareMeteorResponse)
+@router.post("/compare-meteor", response_model=CompareMeteorResponse, dependencies=HEAVY)
 def compare_meteor(payload: CompareMeteorRequest) -> CompareMeteorResponse:
     """Compares the same risk surface POST /compute would produce for
     this AOI/criteria/final_weights against METEOR's own modeled flood
@@ -371,7 +387,7 @@ def get_meteor_flood_tile(
     )
 
 
-@router.post("/report", response_model=VulnerabilityReportResponse)
+@router.post("/report", response_model=VulnerabilityReportResponse, dependencies=HEAVY)
 def report(payload: VulnerabilityReportRequest) -> VulnerabilityReportResponse:
     """The full vulnerability-classification / computation report: hazard-
     class-tagged buildings, per-class area/population/building zonal
@@ -420,7 +436,7 @@ def report(payload: VulnerabilityReportRequest) -> VulnerabilityReportResponse:
     return VulnerabilityReportResponse.from_report(result)
 
 
-@router.post("/shelters", response_model=ShelterIdentificationResponse)
+@router.post("/shelters", response_model=ShelterIdentificationResponse, dependencies=HEAVY)
 def shelters(payload: ShelterIdentificationRequest) -> ShelterIdentificationResponse:
     """Ranks real OSM building footprints in the AOI as candidate
     emergency-shelter SITES by multi-criteria suitability (safety,

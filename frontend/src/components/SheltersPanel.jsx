@@ -9,7 +9,7 @@
 // enough to render directly in the sidebar rather than needing its own
 // map-overlay infographic the way the full report does.
 import { identifyShelterSites } from '../api/client'
-import { surfaceRequest, useAppState } from '../state/AppStateContext'
+import { newRequestId, surfaceRequest, useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
 
 export default function SheltersPanel() {
@@ -22,20 +22,21 @@ export default function SheltersPanel() {
     // Same double-click/double-Enter guard ReportPanel's own
     // handleGenerateReport documents.
     if (status === 'loading') return
-    dispatch({ type: 'SHELTERS_LOADING' })
+    const requestId = newRequestId()
+    dispatch({ type: 'SHELTERS_LOADING', requestId })
     try {
-      dispatch({ type: 'SHELTERS_LOADED', result: await identifyShelterSites(surfaceRequest(state)) })
+      dispatch({ type: 'SHELTERS_LOADED', requestId, result: await identifyShelterSites(surfaceRequest(state)) })
     } catch (err) {
-      dispatch({ type: 'SHELTERS_ERROR', error: err })
+      dispatch({ type: 'SHELTERS_ERROR', requestId, error: err })
     }
   }
 
   return (
     <div className="shelters-panel">
       <p className="panel__hint">
-        Ranks large buildings in the AOI as candidate shelter sites — safe ground (outside the high/very-high hazard
-        zones), close to a road, and near the people they'd serve. A site-suitability ranking from the AOI's own
-        building stock, not a list of buildings already designated as shelters.
+        Ranks large buildings in the AOI as candidate shelter sites — ground outside the two highest
+        susceptibility classes, close to a road, and near the people they'd serve. A site-suitability ranking from
+        the AOI's own building stock, not a list of buildings already designated as shelters.
       </p>
       <button
         type="button"

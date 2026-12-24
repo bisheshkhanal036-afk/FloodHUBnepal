@@ -30,10 +30,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from app.data import config
 from app.data.aoi import AOI
-from app.data.validation_extent import get_observed_flood_mask
+from app.data.errors import DataSourceUnavailableError
+from app.data.validation_extent import event_has_features_near, get_observed_flood_mask
 
-from .compute import RiskSurfaceResult
+from .compute import RiskSurfaceResult, _mask_array_to_polygon
 from .frequency_ratio import FrequencyRatioResult, compute_frequency_ratio
 from .hazard_classes import HAZARD_CLASS_NODATA, risk_surface_to_hazard_classes
 from .service import OverlayCriterionRequest, compute_overlay
@@ -57,6 +59,29 @@ def score_against_mask(
     success_rate = compute_success_rate_curve(surface.risk_surface, surface.nodata, flooded, **hint)
     hazard_classes = risk_surface_to_hazard_classes(surface.risk_surface, surface.nodata)
     return success_rate, compute_frequency_ratio(hazard_classes, HAZARD_CLASS_NODATA, flooded)
+
+
+def find_matching_events(aoi: AOI) -> list[tuple[str, int]]:
+    """(event, flooded pixels inside `aoi`) for every event that overlaps it, largest overlap first.
+
+    Counts pixels on the same grid and within the same polygon as the risk
+    surface, so a match here is one that validation can score. The masks are
+    cached, so validating a matched event afterwards doesn't read it again.
+    """
+    matches = []
+    for event in config.VALIDATION_EVENTS:
+        try:
+            if not event_has_features_near(aoi, event):
+                continue
+            result = get_observed_flood_mask(aoi, event)
+        except DataSourceUnavailableError:
+            continue  # its file isn't installed here, so it can't be validated against either
+        flooded = result.observed_flooded
+        if aoi.polygon is not None:
+            flooded = _mask_array_to_polygon(flooded, result.grid, 0, aoi.polygon_utm)
+        if count := int(flooded.sum()):
+            matches.append((event, count))
+    return sorted(matches, key=lambda match: -match[1])
 
 
 def validate_risk_surface(

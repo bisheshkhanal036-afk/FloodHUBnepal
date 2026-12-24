@@ -6,7 +6,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import AOIPanel from '../AOIPanel'
+import AOIPanel, { parseAOIFile } from '../AOIPanel'
 import { AppStateProvider } from '../../state/AppStateContext'
 
 // listBasins/listDistricts are only ever called once aoiMode is
@@ -69,5 +69,29 @@ describe('AOIPanel', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Select district' }))
     expect(screen.getByLabelText(/import an aoi/i)).toBeInTheDocument()
+  })
+})
+
+describe('parseAOIFile', () => {
+  const read = (content, name = 'a.geojson') => parseAOIFile({ name, size: 100, text: async () => (typeof content === 'string' ? content : JSON.stringify(content)) })
+  const square = (x, y) => ({ type: 'Polygon', coordinates: [[[x, y], [x + 1, y], [x + 1, y + 1], [x, y]]] })
+
+  it('reads an outline in longitude and latitude', async () => {
+    expect(await read(square(85, 27))).toEqual(square(85, 27))
+  })
+
+  it.each([
+    ['null', null, /No usable/],
+    ['no features', { type: 'FeatureCollection', features: [] }, /No usable/],
+    ['text that is not JSON', 'hello', /not valid GeoJSON/],
+    ['metres instead of degrees', square(333000, 3066000), /WGS 84/],
+    ['missing numbers', { type: 'Polygon', coordinates: [[[85, null], [86, 27], [86, 28], [85, 27]]] }, /damaged/],
+    ['no corners', { type: 'Polygon' }, /damaged/],
+  ])('explains what is wrong with %s', async (_, content, message) => {
+    await expect(read(content)).rejects.toThrow(message)
+  })
+
+  it('refuses a huge file without reading it', async () => {
+    await expect(parseAOIFile({ name: 'a.json', size: 11 * 1024 * 1024 })).rejects.toThrow(/larger than 10 MB/)
   })
 })

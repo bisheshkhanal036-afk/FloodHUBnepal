@@ -50,6 +50,10 @@ export function rulesToCodeClasses(rules) {
   return Object.fromEntries(rules.map((r) => [r.min, r.risk_class]))
 }
 
+export const DEFAULT_METHOD = 'jenks'
+
+export const isIncreasing = (breaks) => breaks.every((b, i) => i === 0 || b > breaks[i - 1])
+
 /** Suggested breaks not fetched yet for this criterion and AOI. */
 export const IDLE_BREAKS = {
   status: 'idle', min: null, max: null, equal_interval: null, quantile: null, jenks: null, error: null,
@@ -59,7 +63,9 @@ export const IDLE_BREAKS = {
 export function defaultClassificationEntry(criterion) {
   const isCategorical = criterion.type === 'categorical'
   return {
-    method: 'manual',
+    // The static breaks only suit the Kathmandu Valley, so the classes come from the
+    // chosen area; the static ones show until those arrive.
+    method: isCategorical ? 'manual' : DEFAULT_METHOD,
     breaks: isCategorical ? null : rulesToBreaks(criterion.defaultReclassificationRules),
     riskClassByCode: isCategorical ? rulesToCodeClasses(criterion.defaultReclassificationRules) : null,
     fetch: IDLE_BREAKS,

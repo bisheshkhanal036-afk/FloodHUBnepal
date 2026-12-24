@@ -1,9 +1,8 @@
 // Citizen Mode: tap a location, get one plain-language answer about
-// whether that place has historically tended to flood.
+// how prone that ground is to flooding, judged from the shape of the land.
 //
 // Built for someone deciding where to live or what land to buy -- not
-// for someone in an emergency. That framing is why every string here
-// says "has historically tended to" rather than "is", and why the
+// for someone in an emergency. That is why the
 // disclaimer is rendered as a first-class part of the answer rather
 // than a footnote.
 //
@@ -29,9 +28,12 @@ const PILOT_CENTER = [85.324, 27.7172]
 const UI = {
   en: {
     title: 'Check your area',
-    subtitle: 'Has this place tended to flood in the past?',
+    subtitle: 'How prone is this ground to flooding, judged from the shape of the land?',
+    notWarning: 'This is not a flood warning. In heavy rain or danger, follow official alerts from DHM (hydrology.gov.np) and local authorities, whatever result you see here.',
     instruction: 'Tap anywhere on the map to check a location.',
     useMyLocation: 'Use my location',
+    weight: 'weight',
+    privacy: 'Your location stays on this device. The background map comes from OpenStreetMap, which can tell which area you are viewing.',
     locating: 'Finding you…',
     locationDenied: 'Location permission was declined. Tap the map instead.',
     locationUnavailable: 'Could not get your location. Tap the map instead.',
@@ -55,9 +57,12 @@ const UI = {
   },
   ne: {
     title: 'आफ्नो क्षेत्र हेर्नुहोस्',
-    subtitle: 'के यो ठाउँमा विगतमा बाढी आउने गरेको छ?',
+    subtitle: 'जमिनको बनावटका आधारमा यहाँ बाढीको सम्भावना कति छ?',
+    notWarning: 'यो बाढीको चेतावनी होइन। भारी वर्षा वा खतराको बेला यहाँ जुनसुकै नतिजा देखिए पनि DHM (hydrology.gov.np) र स्थानीय निकायका आधिकारिक सूचना पालना गर्नुहोस्।',
     instruction: 'कुनै स्थान जाँच्न नक्सामा थिच्नुहोस्।',
     useMyLocation: 'मेरो स्थान प्रयोग गर्नुहोस्',
+    weight: 'भार',
+    privacy: 'तपाईंको स्थान यही यन्त्रमा रहन्छ। पृष्ठभूमिको नक्सा OpenStreetMap बाट आउँछ, त्यसैले तपाईंले कुन क्षेत्र हेर्दै हुनुहुन्छ भन्ने उसले थाहा पाउन सक्छ।',
     locating: 'स्थान खोज्दै…',
     locationDenied: 'स्थानको अनुमति अस्वीकृत भयो। नक्सामा थिच्नुहोस्।',
     locationUnavailable: 'तपाईंको स्थान पाउन सकिएन। नक्सामा थिच्नुहोस्।',
@@ -214,7 +219,7 @@ export default function CitizenView({ onBack }) {
   }, [check, t])
 
   return (
-    <div className="citizen">
+    <div className="citizen" lang={lang}>
       <header className="citizen__bar">
         <button type="button" className="citizen__back" onClick={onBack}>← {t.back}</button>
         <div className="citizen__titles">
@@ -234,10 +239,12 @@ export default function CitizenView({ onBack }) {
         <div className="citizen__map" ref={mapContainer} />
 
         <aside className="citizen__panel">
+          <p className="citizen__disclaimer" role="note">{t.notWarning}</p>
           <div className="citizen__actions">
             <button type="button" className="citizen__locate" onClick={useMyLocation}>
               {status === 'loading' && !result ? t.locating : t.useMyLocation}
             </button>
+            {import.meta.env.VITE_NO_SERVER && <p className="citizen__hint">{t.privacy}</p>}
             <p className="citizen__hint">{t.instruction}</p>
           </div>
 
@@ -269,7 +276,7 @@ export default function CitizenView({ onBack }) {
                             <span className="citizen__reason-text">{r.text}</span>
                             {showDetail && r.percentile_text && (
                               <span className="citizen__reason-detail">
-                                {r.criterion_label} · {r.percentile_text} · weight {Math.round(r.weight * 100)}%
+                                {r.criterion_label} · {r.percentile_text} · {t.weight} {Math.round(r.weight * 100)}%
                               </span>
                             )}
                           </li>

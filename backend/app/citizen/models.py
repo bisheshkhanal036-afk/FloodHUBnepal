@@ -3,7 +3,7 @@ copy the UI renders.
 
 Text lives here rather than in the frontend for one reason: the wording
 of a risk statement is part of the model's honesty, not presentation
-polish. The caveat that this is historical susceptibility and not a live
+polish. The caveat that this is susceptibility judged from terrain and not a live
 warning has to travel with the number it qualifies, in both languages, so
 no client can render the answer without it.
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 from .context import FLOOD_HISTORY_RADIUS_M
-from .profile import CITIZEN_CRITERIA, RISK_DIRECTION, VALIDATION, normalized_weights
+from .profile import CITIZEN_CRITERIA, VALIDATION, normalized_weights
 from .service import Assessment
 
 # --- bilingual copy ---------------------------------------------------
@@ -26,16 +26,16 @@ RISK_LEVEL_TEXT = {
 
 RISK_SUMMARY = {
     "low": {
-        "en": "This area has a low history of flood susceptibility.",
-        "ne": "यस क्षेत्रमा बाढीको जोखिम ऐतिहासिक रूपमा न्यून छ।",
+        "en": "Judged from the shape of the land, flooding is less likely here. That does not mean it cannot flood.",
+        "ne": "जमिनको बनावटका आधारमा यहाँ बाढीको सम्भावना न्यून देखिन्छ। तर यहाँ बाढी आउँदै आउँदैन भन्ने होइन।",
     },
     "moderate": {
-        "en": "This area has a moderate history of flood susceptibility.",
-        "ne": "यस क्षेत्रमा बाढीको जोखिम ऐतिहासिक रूपमा मध्यम छ।",
+        "en": "Judged from the shape of the land, this place is moderately prone to flooding.",
+        "ne": "जमिनको बनावटका आधारमा यहाँ बाढीको सम्भावना मध्यम देखिन्छ।",
     },
     "high": {
-        "en": "This area has a high history of flood susceptibility.",
-        "ne": "यस क्षेत्रमा बाढीको जोखिम ऐतिहासिक रूपमा उच्च छ।",
+        "en": "Judged from the shape of the land, this place is highly prone to flooding.",
+        "ne": "जमिनको बनावटका आधारमा यहाँ बाढीको सम्भावना उच्च देखिन्छ।",
     },
 }
 
@@ -110,45 +110,39 @@ CONTEXT_TEXT = {
     },
     "percentile": {
         "en": "This location is more flood-prone than about {pct}% of the Kathmandu Valley.",
-        "ne": "यो स्थान काठमाडौं उपत्यकाको करिब {pct}% भन्दा बढी बाढी-जोखिममा छ।",
+        "ne": "यो स्थानमा काठमाडौं उपत्यकाको करिब {pct}% भूभागमा भन्दा बाढीको सम्भावना बढी देखिन्छ।",
     },
     "river_context": {
         "en": "The nearest named river is the {name}, about {dist} m away.",
         "ne": "नजिकको नदी {name} हो, करिब {dist} मिटर टाढा।",
     },
     "river_not_a_reason": {
-        "en": (
-            "Being near a river matters less here than you might expect: in our checks against "
-            "real flood records, distance to a river did not predict flooding in this valley. "
-            "Most recorded flooding in Kathmandu is drainage failure away from the main channels, "
-            "so river distance is shown for orientation only and is not part of the score."
-        ),
-        "ne": (
-            "यहाँ नदीको नजिक हुनुले तपाईंले सोचेभन्दा कम अर्थ राख्छ: वास्तविक बाढी अभिलेखसँग "
-            "गरिएको जाँचमा नदीबाटको दूरीले यस उपत्यकामा बाढीको पूर्वानुमान गरेन। काठमाडौंमा "
-            "अभिलेख भएका धेरैजसो बाढी मुख्य नदीभन्दा टाढा ढल अवरुद्ध भएर हुने गरेको छ। त्यसैले "
-            "नदीको दूरी दिशाबोधका लागि मात्र देखाइएको हो, अंकमा गणना गरिएको छैन।"
-        ),
+        "en": "River distance is shown for orientation only and is not part of the score.",
+        "ne": "नदीको दूरी दिशाबोधका लागि मात्र देखाइएको हो, अंकमा गणना गरिएको छैन।",
     },
-    "criterion_percentile_raises": {
+    "criterion_percentile_higher": {
         "en": "higher than {pct}% of the valley",
-        "ne": "उपत्यकाको {pct}% भन्दा बढी",
+        "ne": "उपत्यकाको {pct}% भूभागभन्दा बढी",
     },
-    "criterion_percentile_lowers": {
+    "criterion_percentile_lower": {
         "en": "lower than {inv}% of the valley",
-        "ne": "उपत्यकाको {inv}% भन्दा कम",
+        "ne": "उपत्यकाको {inv}% भूभागभन्दा कम",
     },
     "how_it_works": {
         "en": (
-            "The score combines {n} things about the land itself, each weighted by how much it "
-            "matters. Weights come from a published study of this exact watershed (Chaudhary et "
-            "al., 2024); the class boundaries are set from the actual spread of values across "
-            "the valley, not copied from elsewhere."
+            "The score combines {n} things about the land itself, each with its own weight. Four "
+            "weights are adapted from a published study of this watershed (Chaudhary et al., 2024). "
+            "That study did not use height above the nearest stream, so we gave it the weight the "
+            "study gave to distance from rivers. That was our own choice. We left out the study's "
+            "other factors and rescaled the weights to add up to 100%. The class boundaries come "
+            "from the spread of values across the valley."
         ),
         "ne": (
-            "यो अंकले जमिनसम्बन्धी {n} कुरालाई तिनको महत्त्व अनुसार जोडेर बनाइएको हो। महत्त्व "
-            "यही जलाधार क्षेत्रको प्रकाशित अध्ययन (Chaudhary et al., 2024) बाट लिइएको हो; "
-            "वर्ग सीमाहरू उपत्यकाकै वास्तविक तथ्याङ्कबाट निकालिएको हो।"
+            "यो अंक जमिनसम्बन्धी {n} कुरालाई तिनको महत्त्व (भार) अनुसार जोडेर बनाइएको हो। चारवटाको "
+            "भार यही जलाधार क्षेत्रको प्रकाशित अध्ययन (Chaudhary et al., 2024) मा आधारित छ। त्यो "
+            "अध्ययनमा नजिकको खोलाभन्दा उचाइ समावेश थिएन, त्यसैले हामीले त्यसलाई अध्ययनले नदीदेखिको "
+            "दूरीलाई दिएको भार दिएका छौं। यो हाम्रो आफ्नै निर्णय हो। अध्ययनका अन्य कुरा हटाएर भारहरूको "
+            "जोड १००% हुने गरी मिलाइएको छ। वर्ग सीमाहरू उपत्यकाकै तथ्याङ्कबाट निकालिएका हुन्।"
         ),
     },
 }
@@ -164,26 +158,26 @@ CRITERION_LABEL = {
 NOT_COVERED_TEXT = {
     "en": (
         "This location is outside the Kathmandu Valley pilot area. "
-        "FloodHUB does not have an assessment for it yet."
+        "Khola does not have an assessment for it yet."
     ),
     "ne": (
         "यो स्थान काठमाडौं उपत्यका परीक्षण क्षेत्रभन्दा बाहिर छ। "
-        "FloodHUB सँग यसको मूल्याङ्कन अहिले उपलब्ध छैन।"
+        "Khola सँग यसको मूल्याङ्कन अहिले उपलब्ध छैन।"
     ),
 }
 
 # Non-negotiable. Travels with every assessment, in both languages.
 DISCLAIMER = {
     "en": (
-        "This shows which areas have historically tended to flood, based on the shape of the land "
-        "and past flood records. It is NOT a live flood warning and does not know about current "
+        "This shows how prone the ground is to flooding, judged from the shape of the land. It is "
+        "not a record of past floods. It is NOT a live flood warning and does not know about current "
         "conditions or the weather right now. It also cannot know about a blocked drain, a new "
         "wall, or recent construction near you. For current alerts, contact DHM "
         "(hydrology.gov.np) or BIPAD (bipadportal.gov.np)."
     ),
     "ne": (
-        "यसले जमिनको बनावट र विगतका बाढीका अभिलेखका आधारमा कुन क्षेत्रहरूमा ऐतिहासिक रूपमा बाढी "
-        "आउने गरेको छ भन्ने देखाउँछ। यो प्रत्यक्ष बाढी चेतावनी होइन र हालको अवस्था वा मौसमबारे "
+        "यसले जमिनको बनावटका आधारमा कुन ठाउँमा बाढीको सम्भावना कति छ भन्ने देखाउँछ। यो विगतका "
+        "बाढीको अभिलेख होइन। यो प्रत्यक्ष बाढी चेतावनी होइन र हालको अवस्था वा मौसमबारे "
         "जानकारी राख्दैन। यसले बन्द भएको ढल, नयाँ पर्खाल वा नजिकैको नयाँ निर्माणबारे पनि थाहा "
         "पाउँदैन। तत्काल चेतावनीका लागि DHM (hydrology.gov.np) वा BIPAD (bipadportal.gov.np) मा "
         "सम्पर्क गर्नुहोस्।"
@@ -192,7 +186,7 @@ DISCLAIMER = {
 
 EXPERIMENTAL_NOTICE = {
     "en": "Experimental — Kathmandu Valley pilot. Use alongside local knowledge, not instead of it.",
-    "ne": "परीक्षणस्वरूप — काठमाडौं उपत्यका पाइलट। स्थानीय जानकारीसँगै प्रयोग गर्नुहोस्।",
+    "ne": "परीक्षणस्वरूप — काठमाडौं उपत्यका पाइलट। स्थानीय जानकारीसँगै प्रयोग गर्नुहोस्, त्यसको सट्टामा होइन।",
 }
 
 
@@ -248,8 +242,9 @@ class HowItWorksOut(BaseModel):
 
 class ValidationOut(BaseModel):
     auc: float
-    auc_holdout: float
+    auc_holdout: float | None  # None: no independent test exists
     n_flood_points: int
+    n_flood_cells: int
     inventory_years: str
     inventory_source: str
     note: str
@@ -295,22 +290,16 @@ class CitizenAssessResponse(BaseModel):
             return cls(**base, message=NOT_COVERED_TEXT[lang])
 
         def _pct_text(r) -> str:
-            """Phrase the percentile by the criterion's own direction, not
-            by whether it raised or lowered risk.
-
-            These are different things and conflating them produced a
-            real contradiction: elevation at the 20th percentile RAISES
-            flood risk (low ground floods), but describing it as "higher
-            than 20% of the valley" next to the sentence "among the
-            lower-lying ground" reads as nonsense. What the reader needs
-            is where the VALUE sits -- lower than 80% of the valley --
-            which is precisely why it raises risk.
+            """Where the VALUE sits in the valley, not whether it raised the score:
+            low ground raises it and is still "lower than 80% of the valley".
+            Never 0% or 100%, which would sound absurd or absolute.
             """
             if r.percentile < 0:
                 return ""
-            ascending = RISK_DIRECTION.get(r.criterion_id) == "ascending"
-            key = "criterion_percentile_raises" if ascending else "criterion_percentile_lowers"
-            return CONTEXT_TEXT[key][lang].format(pct=r.percentile, inv=100 - r.percentile)
+            higher = r.percentile >= 50
+            share = min(r.percentile if higher else 100 - r.percentile, 99)
+            key = "criterion_percentile_higher" if higher else "criterion_percentile_lower"
+            return CONTEXT_TEXT[key][lang].format(pct=share, inv=share)
 
         reasons = [
             ReasonOut(
@@ -367,7 +356,7 @@ class CitizenAssessResponse(BaseModel):
             cache_key=a.cache_key,
             risk_percentile=a.risk_percentile,
             percentile_text=(
-                CONTEXT_TEXT["percentile"][lang].format(pct=a.risk_percentile)
+                CONTEXT_TEXT["percentile"][lang].format(pct=min(a.risk_percentile, 99))
                 if a.risk_percentile >= 0 else None
             ),
             flood_history=history,
@@ -377,8 +366,9 @@ class CitizenAssessResponse(BaseModel):
                 auc=VALIDATION["auc_success_rate"],
                 auc_holdout=VALIDATION["auc_prediction_rate_2020plus"],
                 n_flood_points=VALIDATION["n_flood_points"],
+                n_flood_cells=VALIDATION["n_flood_cells"],
                 inventory_years=VALIDATION["inventory_years"],
-                inventory_source=VALIDATION["inventory_source"],
-                note=VALIDATION["comparison"],
+                inventory_source=VALIDATION["inventory_source"][lang],
+                note=VALIDATION["comparison"][lang],
             ),
         )

@@ -49,3 +49,8 @@ lee2020.pdf
 # Editor / OS
 .DS_Store
 .vscode/
+
+# Map layers for the browser version test (made by export_browser_layers.py)
+frontend/public/browser-data/
+frontend/dist-browser-test/
+frontend/dist-browser/

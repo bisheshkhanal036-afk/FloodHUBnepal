@@ -1,0 +1,95 @@
+DATA SOURCES AND LICENCES
+
+The map data in this site come from the sources below. They have been changed: cut to Nepal,
+resampled to a 30 m grid (EPSG:32645), stored as rounded codes, and, for outlines, simplified.
+The providers do not endorse this site. Each source keeps its own licence; the MIT licence of
+the Khola code does not cover the data.
+
+Licence texts
+  CC BY 4.0        https://creativecommons.org/licenses/by/4.0/
+  CC BY-SA 4.0     https://creativecommons.org/licenses/by-sa/4.0/
+  CC BY-NC 4.0     https://creativecommons.org/licenses/by-nc/4.0/
+  CC BY 3.0 IGO    https://creativecommons.org/licenses/by/3.0/igo/
+  ODbL 1.0         https://opendatacommons.org/licenses/odbl/1-0/
+
+A map that combines ODbL layers with the CC BY-SA soil layer falls under two share-alike licences
+that may conflict. Check both before you pass such a map on.
+
+Terrain (dem_elevation, dem_slope, twi, hand, drainage_density)
+  Google GEM-15 v1.1, CC BY 4.0, with gaps filled from Copernicus GLO-30.
+Roads, rivers, buildings (dist_to_river, dist_to_road, building_density, building_count, buildings/)
+  OpenStreetMap, Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright
+  These layers are offered under the ODbL as well.
+Population (population_density)
+  Meta and CIESIN HRSL, CC BY 4.0, scaled to UNFPA district projections (COD-PS), CC BY 3.0 IGO.
+Land cover (worldcover_land_cover)
+  ESA WorldCover 2021 v200, CC BY 4.0.
+Soil (soil_infiltration)
+  OpenLandMap, CC BY-SA 4.0. This layer is offered under CC BY-SA 4.0 as well.
+Rainfall (precipitation_chirps)
+  CHIRPS 2.0, public domain.
+Flood hazard (flood_hazard_meteor)
+  METEOR Project, ODbL 1.0. This layer is offered under the ODbL as well.
+Districts (places/districts)
+  OCHA/HDX "Nepal - Subnational Administrative Boundaries" (COD-AB), Survey Department of Nepal
+  and the UN Resident Coordinator's Office, CC BY-IGO, https://data.humdata.org/dataset/cod-ab-npl
+River basins (places/basins)
+  BasinATLAS v1.0, part of HydroATLAS, levels 8 and 9, CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), https://www.hydrosheds.org/hydroatlas. Only the
+  outlines and their IDs are used, for basins around Nepal, and the outlines are simplified.
+  Linke, S., Lehner, B., Ouellet Dallaire, C., et al. (2019). Global hydro-environmental sub-basin
+  and river reach characteristics at high spatial resolution. Scientific Data 6: 283.
+  https://doi.org/10.1038/s41597-019-0300-6
+
+CREDITS FOR EACH LAYER
+
+dem_elevation
+  This dataset is produced by Google. GEM-15 v1.1, licensed CC BY 4.0. Gaps filled from Copernicus GLO-30 DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+dem_slope
+  This dataset is produced by Google. GEM-15 v1.1, licensed CC BY 4.0. Gaps filled from Copernicus GLO-30 DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+twi
+  This dataset is produced by Google. GEM-15 v1.1, licensed CC BY 4.0. Gaps filled from Copernicus GLO-30 DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+hand
+  This dataset is produced by Google. GEM-15 v1.1, licensed CC BY 4.0. Gaps filled from Copernicus GLO-30 DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+drainage_density
+  This dataset is produced by Google. GEM-15 v1.1, licensed CC BY 4.0. Gaps filled from Copernicus GLO-30 DEM: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+dist_to_river
+  © OpenStreetMap contributors
+
+dist_to_road
+  © OpenStreetMap contributors
+
+building_density
+  © OpenStreetMap contributors
+
+population_density
+  Meta and Center for International Earth Science Information Network - CIESIN - Columbia University. 2022. High Resolution Settlement Layer (HRSL). Source imagery for HRSL © 2016 Maxar. Scaled in each district to the 2023 population projection of the UN Population Fund (UNFPA, COD-PS), licensed CC BY 3.0 IGO. https://data.humdata.org/dataset/cod-ps-npl
+
+worldcover_land_cover
+  Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., Wevers, J., Cartus, O., Santoro, M., Fritz, S., Lesiv, M., Herold, M., Tsendbazar, N.E., Xu, P., Ramoino, F., Arino, O. (2022). ESA WorldCover 10 m 2021 v200. https://doi.org/10.5281/zenodo.7254221
+
+soil_infiltration
+  Hengl, T. and OpenGeoHub Foundation. Sand content in % (0cm depth), 250m resolution (OpenLandMap). https://doi.org/10.5281/zenodo.2525662. Licensed CC BY-SA 4.0.
+
+precipitation_chirps
+  Funk, C., Peterson, P., Landsfeld, M., Pedreros, D., Verdin, J., Shukla, S., Husak, G., Rowland, J., Harrison, L., Hoell, A., and Michaelsen, J. (2015). The climate hazards infrared precipitation with stations—a new environmental record for monitoring extremes. Scientific Data, 2, 150066. https://doi.org/10.1038/sdata.2015.66. Climate Hazards Center, UC Santa Barbara — public domain.
+
+flood_hazard_meteor
+  Nepal flood hazard maps: METEOR Project Consortium (published 2019-03-06), produced using the Fathom global flood hazard modelling framework: Sampson, C. C., Smith, A. M., Bates, P. D., Neal, J. C., Alfieri, L., & Freer, J. E. (2015). A high-resolution global flood hazard model. Water Resources Research, 51(9), 7358-7381. https://doi.org/10.1002/2015WR016954; Smith, A., Sampson, C., & Bates, P. (2015). Regional flood frequency analysis at the global scale. Water Resources Research, 51(1), 539-553. https://doi.org/10.1002/2014WR015814. MERIT global DEM/hydrography: Yamazaki, D., Ikeshima, D., Tawatari, R., Yamaguchi, T., O'Loughlin, F., Neal, J. C., Sampson, C. C., Kanae, S., & Bates, P. D. (2017). A high accuracy map of global terrain elevations. Geophysical Research Letters, 44(11), 5844-5853. https://doi.org/10.1002/2017GL072874; Yamazaki, D., Ikeshima, D., Sosa, J., Bates, P. D., Allen, G. H., & Pavelsky, T. M. (2019). MERIT Hydro: A high-resolution global hydrography map based on latest topography datasets. Water Resources Research, 55(6), 5053-5073. https://doi.org/10.1029/2019WR024873. Licensed under the Open Data Commons Open Database License (ODbL): https://opendatacommons.org/licenses/odbl/index.html. Source: https://maps.meteor-project.org/map/flood-npl/
+
+observed_nepal_2024_terai
+  United Nations Satellite Centre (UNOSAT). Satellite detected water extent, Koshi and Madhesh Provinces, Nepal, as of 27 September 2024 (Sentinel-1 SAR, acquired 27 Sep 2024 00:11 UTC). Licensed CC BY-SA. https://data.humdata.org/dataset/satellite-detected-water-extent-koshi-and-madhesh-provinces-nepal-as-of-27-september-2024
+
+observed_rasuwa_2026
+  Khola project team. Hand-digitized post-event flood extent, Rasuwa/Bhote Koshi-Trishuli-Narayani corridor flood of 26 August 2026, digitized from PlanetScope images. Imagery © 2026 Planet Labs PBC, from the Planet Crisis Response Program, licensed CC BY-NC 4.0 (non-commercial use only). https://source.coop/planet/disasterdata/nepal-flash-flood-2026-08-26
+
+observed_nepal_2026_emsr927
+  Copernicus Emergency Management Service (© 2026 European Union), [EMSR927] Syapru Besi (AOI01): Grading Map; [EMSR927] Timure (AOI02): Grading Map; [EMSR927] Bidur (AOI03): Grading Map. https://mapping.emergency.copernicus.eu/activations/EMSR927/. Observed event extent only, simplified. Provided for information only, without warranty.
+
+building_count
+  © OpenStreetMap contributors

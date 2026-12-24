@@ -81,8 +81,8 @@ function AutoClassifyAll({ continuousCheckedIds, categoricalCheckedCount, aoiRea
         </button>
       </div>
       <p className="panel__hint">
-        Recomputes each checked criterion's risk classes from its own real value distribution within
-        the current area, instead of the static defaults.
+        Classes are set from the values in your area, using natural breaks unless you change it. Use this to
+        apply one method to every checked criterion.
         {categoricalCheckedCount > 0 &&
           ` (${categoricalCheckedCount} checked ${categoricalCheckedCount > 1 ? 'criteria are' : 'criterion is'} categorical and always classified manually, unaffected.)`}
       </p>
@@ -198,7 +198,7 @@ export default function CriteriaPanel() {
           ))}
         </div>
       ))}
-      {showStreamThreshold && <StreamThresholdControl />}
+      {!import.meta.env.VITE_NO_SERVER && showStreamThreshold && <StreamThresholdControl />}
 
       {litFocusId && <LiteratureModal focusId={litFocusId} onClose={() => setLitFocusId(null)} />}
     </div>

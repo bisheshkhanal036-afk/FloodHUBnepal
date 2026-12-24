@@ -3,11 +3,11 @@
 Separate from app/overlay/ on purpose. The overlay endpoints expose the
 full researcher pipeline — arbitrary AOIs, arbitrary criteria, three
 weighting modes, editable class breaks. These expose exactly one
-question ("what about this point?") answered with one validated,
-non-negotiable configuration.
+question ("what about this point?") answered with one fixed
+configuration.
 
 Keeping them apart means Citizen Mode cannot be accidentally
-reconfigured through the API into something that has not been validated,
+reconfigured through the API into something that has not been checked,
 and the researcher tool stays completely untouched.
 """
 

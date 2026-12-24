@@ -11,6 +11,9 @@
 // New backend error codes don't need a matching entry here to work —
 // the caller's `fallback` covers anything this list doesn't know. This is a translation layer, not a whitelist of what's allowed to fail.
 const CODE_MESSAGES = {
+  layer_not_included: 'This version of Khola does not include one of the chosen criteria.',
+  map_data_updated: 'The map data has been updated. Reload the page to continue.',
+  browser_not_supported: 'This browser is too old to make maps on this site.',
   data_source_unavailable: 'One of the data sources this needs is temporarily unavailable.',
   overlay_validation_error: "This request isn't valid for the current setup.",
   overlay_data_error: 'The source data for this area had a data-quality problem.',

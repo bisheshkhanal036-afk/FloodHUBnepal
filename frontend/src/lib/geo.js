@@ -5,7 +5,10 @@
 // here (not fetched from the backend) since it's a fixed schema default,
 // not runtime config; the backend's own POST endpoints remain the
 // authoritative check regardless of what this constant says.
-export const AREA_CAP_KM2 = 1000.0
+export const AREA_CAP_KM2 = Number(import.meta.env.VITE_MAX_AREA_KM2) || 1000.0
+
+// The same module's MAX_GRID_KM2: the cap on a basin's or district's bounding box.
+export const GRID_CAP_KM2 = Number(import.meta.env.VITE_MAX_GRID_KM2) || 3000.0
 
 // Not Math.min(...values): an imported boundary can have more points than a call can take arguments.
 const min = (values) => values.reduce((a, b) => Math.min(a, b), Infinity)
@@ -101,6 +104,7 @@ export function bboxToPolygon([minLng, minLat, maxLng, maxLat]) {
  * multi-part.
  */
 export function polygonCentroid(geometry) {
+  if (geometry.type === 'Point') return geometry.coordinates // the browser version has no footprints
   const ring = geometry.type === 'MultiPolygon' ? geometry.coordinates[0][0] : geometry.coordinates[0]
   let sumLng = 0
   let sumLat = 0

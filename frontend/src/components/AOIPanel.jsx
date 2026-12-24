@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react'
 import shp from 'shpjs'
 import { listBasins, listDistricts } from '../api/client'
-import { AREA_CAP_KM2, approxPolygonAreaKm2, pointsToBbox } from '../lib/geo'
+import { AREA_CAP_KM2, GRID_CAP_KM2, approxBboxAreaKm2, approxPolygonAreaKm2, pointsToBbox } from '../lib/geo'
 import { SUPPORT_STATUS_COLORS, SUPPORT_STATUS_LABELS, DISTRICT_FILL_COLOR } from '../lib/colorRamp'
 import { useAppState } from '../state/AppStateContext'
 import ErrorNotice from './ErrorNotice'
@@ -29,6 +29,8 @@ const BASIN_LEVELS = [
   [8, 'Level 8 (coarser)'],
   [9, 'Level 9 (finer)'],
 ]
+
+const MAX_IMPORT_MB = 10
 
 /** Every [lng, lat] vertex in a Polygon's or MultiPolygon's coordinates, for its bounding box. */
 const collectPoints = (geometry) => geometry.coordinates.flat(geometry.type === 'Polygon' ? 1 : 2)
@@ -50,13 +52,18 @@ function polygonAreaKm2(geometry) {
  * Takes only the FIRST polygon feature found -- an AOI is one shape, not
  * a multi-feature layer.
  */
-async function parseAOIFile(file) {
+export async function parseAOIFile(file) {
+  if (file.size > MAX_IMPORT_MB * 1024 * 1024) throw new Error(`This file is larger than ${MAX_IMPORT_MB} MB. Simplify the outline and try again.`)
   const name = file.name.toLowerCase()
   let parsed
   if (name.endsWith('.zip')) {
     parsed = await shp(await file.arrayBuffer())
   } else if (name.endsWith('.geojson') || name.endsWith('.json')) {
-    parsed = JSON.parse(await file.text())
+    try {
+      parsed = JSON.parse(await file.text())
+    } catch {
+      throw new Error('This file is not valid GeoJSON.')
+    }
   } else {
     throw new Error('Unsupported file type -- upload a .geojson/.json file, or a zipped Shapefile (.zip containing .shp/.shx/.dbf).')
   }
@@ -65,15 +72,26 @@ async function parseAOIFile(file) {
   // zip contained multiple layers -- take the first layer's first feature.
   const collection = Array.isArray(parsed) ? parsed[0] : parsed
   const feature =
-    collection.type === 'FeatureCollection'
-      ? collection.features[0]
-      : collection.type === 'Feature'
+    collection?.type === 'FeatureCollection'
+      ? collection.features?.[0]
+      : collection?.type === 'Feature'
         ? collection
         : { type: 'Feature', geometry: collection }
 
   const geometry = feature?.geometry
   if (!geometry || (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon')) {
     throw new Error(`No usable Polygon/MultiPolygon geometry found (got ${geometry?.type || 'nothing'}).`)
+  }
+  let points = []
+  try {
+    points = collectPoints(geometry)
+  } catch {
+    // Not nested as GeoJSON asks: refused below.
+  }
+  const isPoint = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1])
+  if (points.length < 4 || !points.every(isPoint)) throw new Error('The outline in this file is incomplete or damaged.')
+  if (!points.every(([lng, lat]) => Math.abs(lng) <= 180 && Math.abs(lat) <= 90)) {
+    throw new Error('The coordinates are not longitude and latitude. Export the file in WGS 84 (EPSG:4326).')
   }
   return geometry
 }
@@ -100,7 +118,17 @@ export default function AOIPanel() {
         setImportStatus('idle')
         return
       }
-      dispatch({ type: 'SET_AOI', aoi: { bbox: pointsToBbox(collectPoints(geometry)), polygon: geometry, source: 'upload' } })
+      const bbox = pointsToBbox(collectPoints(geometry))
+      const boxKm2 = approxBboxAreaKm2(bbox)
+      if (boxKm2 > GRID_CAP_KM2) {
+        dispatch({
+          type: 'SET_AREA_WARNING',
+          message: `The rectangle around this outline is approximately ${boxKm2.toFixed(0)} km², which exceeds the ${GRID_CAP_KM2} km² cap.`,
+        })
+        setImportStatus('idle')
+        return
+      }
+      dispatch({ type: 'SET_AOI', aoi: { bbox, polygon: geometry, source: 'upload' } })
       setImportStatus('idle')
     } catch (err) {
       setImportError(err)
@@ -238,7 +266,7 @@ export default function AOIPanel() {
         <p className="panel__hint">GeoJSON (.geojson/.json), or a zipped Shapefile (.zip containing .shp/.shx/.dbf).</p>
         {importStatus === 'loading' && <p className="panel__hint">Reading file…</p>}
         {importStatus === 'error' && (
-          <ErrorNotice error={importError} fallback="Could not use that file as an AOI." />
+          <p className="field-error" role="alert">Could not use that file. {importError?.message}</p>
         )}
       </div>
 

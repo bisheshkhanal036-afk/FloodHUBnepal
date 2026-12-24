@@ -277,8 +277,8 @@ export const CRITERIA = [
     riskDirection: 'descending', // low sand content (finer, less permeable soil) -> high risk
     unit: '%',
     description:
-      'ISRIC SoilGrids topsoil (0-5cm) sand content, used as an infiltration-capacity proxy — sandier soil drains faster, so risk decreases with sand content.',
-    // Placeholder equal-interval breakpoints over SoilGrids' real 0-100%
+      'OpenLandMap sand content at the soil surface (0 cm), used as an infiltration-capacity proxy — sandier soil drains faster, so risk decreases with sand content.',
+    // Placeholder equal-interval breakpoints over the layer's 0-100%
     // sand-content range, the same "structurally reasonable, not
     // literature-calibrated" pattern as every other criterion here.
     // Values are a simple topsoil sand-content proxy for infiltration
@@ -356,7 +356,8 @@ export const CRITERIA = [
       { min: 120000, max: null, risk_class: 5 },
     ],
   },
-]
+// The version without a server has no live rainfall or satellite imagery.
+].filter((c) => !import.meta.env.VITE_NO_SERVER || !['recent_rainfall', 'ndvi'].includes(c.id))
 
 // Human-readable names for worldcover_land_cover's categorical codes —
 // used wherever that criterion's reclassification_rules are displayed
@@ -393,9 +394,12 @@ export const STREAM_THRESHOLD_SOURCE_IDS = ['drainage_density', 'hand']
 // buried in a modal nobody opens. Not a guess: both percentages below
 // are measured, not estimated.
 export const DATA_GAP_DISCLAIMERS = {
-  hand: 'HAND (Height Above Nearest Drainage) has known gaps: pysheds can never resolve the outer edge of any AOI, and a single unresolved internal pit poisons every cell upstream of it along its flow path — ~12% nodata measured on a real full-valley AOI. Expect gaps, especially near the AOI edges.',
+  hand: import.meta.env.VITE_NO_SERVER
+    // Worked out for the whole country at once, so an area's edge is not a gap here.
+    ? 'HAND (Height Above Nearest Drainage) has no value in a few places, mostly on the flat Terai, where the path to a stream could not be traced. Maps that use it have small holes there.'
+    : 'HAND (Height Above Nearest Drainage) has known gaps: pysheds can never resolve the outer edge of any AOI, and a single unresolved internal pit poisons every cell upstream of it along its flow path — ~12% nodata measured on a real full-valley AOI. Expect gaps, especially near the AOI edges.',
   soil_infiltration:
-    'Soil infiltration (SoilGrids, 250m native resolution) has real small-scale coverage gaps — a small AOI can occasionally come back entirely nodata even in a well-covered region. Prefer a wider AOI if this criterion returns unexpectedly empty.',
+    'Soil infiltration (OpenLandMap, 250 m native resolution) has no data where there is no soil, such as permanent snow and rock — 3.9% of cells in a window over Nepal. A small area high in the mountains can come back empty.',
   // flood_hazard_meteor used to be listed here (~97% nodata nationwide,
   // outside the Fathom model's own simulated floodplain domain) --
   // removed after the user reported "only the meteor area gets flood

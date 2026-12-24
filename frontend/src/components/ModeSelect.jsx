@@ -1,3 +1,6 @@
+import { CRITERIA } from '../config/criteria'
+import { BROWSER_TOO_OLD, canWriteMaps } from '../lib/browserSupport'
+
 // The fork between Citizen Mode and the researcher tool.
 //
 // Task-framed, not identity-framed: "Check my area" / "Build a model",
@@ -14,12 +17,17 @@ export default function ModeSelect({ onCitizen, onResearcher, onBack }) {
         ← Back
       </button>
 
+      {import.meta.env.VITE_NO_SERVER && !canWriteMaps() && (
+        <p className="field-error" role="alert">{BROWSER_TOO_OLD}</p>
+      )}
+
       <div className="mode-select__grid">
         <button type="button" className="mode-card mode-card--citizen" onClick={onCitizen}>
           <span className="mode-card__badge">Experimental</span>
           <h2>Check my area</h2>
           <p className="mode-card__lead">
-            Tap a location and find out whether it has tended to flood in the past.
+            Tap a location and see how prone the ground is to flooding, judged from the shape of the
+            land. Not a flood warning.
           </p>
           <p className="mode-card__meta">
             One tap · English &amp; नेपाली · Kathmandu Valley only
@@ -33,7 +41,7 @@ export default function ModeSelect({ onCitizen, onResearcher, onBack }) {
             surface.
           </p>
           <p className="mode-card__meta">
-            AHP weighting · 15 criteria · anywhere in Nepal
+            AHP weighting · {CRITERIA.length} criteria · anywhere in Nepal
           </p>
         </button>
       </div>

@@ -21,9 +21,11 @@ export default function CreditsSection({ variant = 'page' }) {
                 </div>
               )}
               <div className="credit-card__name">{person.name}</div>
-              <a className="credit-card__email" href={`mailto:${person.email}`}>
-                {person.email}
-              </a>
+              {person.email && (
+                <a className="credit-card__email" href={`mailto:${person.email}`}>
+                  {person.email}
+                </a>
+              )}
               {person.linkedin && (
                 <a className="credit-card__linkedin" href={person.linkedin} target="_blank" rel="noreferrer">
                   LinkedIn ↗

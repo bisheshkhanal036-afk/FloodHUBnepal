@@ -269,3 +269,12 @@ def test_validation_extent_geojson_endpoint_503s_for_a_registered_event_with_a_m
 
     assert response.status_code == 503
     assert response.json()["detail"]["error"] == "data_source_unavailable"
+
+
+def test_matches_endpoint_returns_events_in_ranked_order(monkeypatch):
+    monkeypatch.setattr(_router_module(), "find_matching_events", lambda aoi: [("b", 20), ("a", 3)])
+
+    response = client.post("/api/overlay/validation-events/matches", json={"aoi": _payload()["aoi"]})
+
+    assert response.status_code == 200
+    assert response.json() == [{"key": "b", "flooded_pixel_count": 20}, {"key": "a", "flooded_pixel_count": 3}]

@@ -19,6 +19,11 @@ COPY app ./app
 COPY tests ./tests
 COPY pytest.ini .
 
+# Not root: a break-in then can't change the app or its data.
+RUN useradd --create-home app && mkdir -p data/cache data/raw && chown -R app data
+ENV NUMBA_CACHE_DIR=/tmp/numba
+USER app
+
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

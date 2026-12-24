@@ -20,6 +20,7 @@ import { METEOR_FLOOD_NAME, METEOR_FLOOD_RETURN_PERIOD, METEOR_FLOOD_TYPE } from
 import { hazardClassColor, riskValueToRgb, SUPPORT_STATUS_COLORS, DISTRICT_FILL_COLOR } from '../lib/colorRamp'
 import {
   AREA_CAP_KM2,
+  GRID_CAP_KM2,
   approxBboxAreaKm2,
   approxPolygonAreaKm2,
   bboxToPolygon,
@@ -28,8 +29,7 @@ import {
   polygonCentroid,
   ringToPolygon,
 } from '../lib/geo'
-import { gridCornersToWgs84 } from '../lib/proj'
-import { decodeGeoTiffToDataUrl } from '../lib/rasterPreview'
+import { geoTiffToMercatorPicture } from '../lib/mercatorPicture'
 import { prefersReducedMotion } from '../lib/reducedMotion'
 import { useAppState } from '../state/AppStateContext'
 
@@ -127,6 +127,13 @@ function setVisible(map, layerIds, on) {
 function removeSourceWithLayers(map, source, layerIds) {
   for (const id of layerIds) if (map.getLayer(id)) map.removeLayer(id)
   if (map.getSource(source)) map.removeSource(source)
+}
+
+/** The widest picture this device's graphics can hold. */
+function maxPictureSide(map) {
+  const canvas = map.getCanvas()
+  const gl = canvas.getContext('webgl2') || canvas.getContext('webgl')
+  return gl?.getParameter(gl.MAX_TEXTURE_SIZE) || 4096
 }
 
 /** The lowest layer above the basemap: reference layers go under everything the user interacts with. */
@@ -303,6 +310,16 @@ const RISK_SURFACE_SOURCE = 'risk-surface'
 const BUILDINGS_SOURCE = 'buildings'
 const BUILDINGS_LAYER = 'buildings-fill'
 const RISK_SURFACE_LAYER = 'risk-surface-layer'
+// The version without a server draws buildings as dots, from tiles made by the page itself.
+const BUILDINGS_PROTOCOL = 'khola-buildings'
+const BUILDINGS_DOTS_LAYER = 'buildings-dots'
+const BUILDINGS_TILE_ZOOM = 13
+// `side` is the footprint's side in metres. From zoom 18 a dot is as wide as its building.
+const BUILDINGS_DOT_RADIUS = [
+  'interpolate', ['exponential', 2], ['zoom'],
+  13, ['max', 1.3, ['*', ['get', 'side'], 0.06]],
+  18, ['*', ['get', 'side'], 1.9],
+]
 // Individual footprints are only legible once zoomed in enough to tell
 // them apart -- at a city-wide view, tens of thousands of them (87,402
 // in one already-verified real test case) is visual noise, not
@@ -410,6 +427,15 @@ function addAreaLayers(map, stateRef, dispatch, data, config) {
     dispatch(selectAction(properties))
     try {
       const { bbox, polygon } = await fetchAOI(properties)
+      const gridKm2 = approxBboxAreaKm2(bbox)
+      if (gridKm2 > GRID_CAP_KM2) {
+        dispatch({ type: 'CLEAR_AOI' })
+        dispatch({
+          type: 'SET_AREA_WARNING',
+          message: `This ${mode} is too large to map in one go: it spans about ${Math.round(gridKm2).toLocaleString()} km², and the limit is ${GRID_CAP_KM2.toLocaleString()} km². Choose a smaller basin or draw part of it.`,
+        })
+        return
+      }
       dispatch({ type: 'SET_AOI', aoi: { bbox, polygon, source: mode, ...aoiFields(properties) } })
     } catch (error) {
       dispatch({ type: 'SET_AREA_WARNING', message: error.message })
@@ -475,6 +501,7 @@ export default function MapView() {
   const drawInteractionRef = useRef(null)
   // The observed-flood event picker, a plain DOM <select> filled by an effect below.
   const eventSelectRef = useRef(null)
+  const loadedExtentEventRef = useRef(null)
   // The shelter-candidates highlight's own requestAnimationFrame handle
   // (SHELTERS_HIGHLIGHT_LAYER below) -- stopped and restarted whenever
   // the candidate set changes, and always cancelled on unmount, so it
@@ -505,7 +532,8 @@ export default function MapView() {
     mapRef.current = map
     map.addControl(new maplibregl.NavigationControl(), 'top-right')
     map.addControl(basemapControl(dispatch, stateRef.current), 'top-left')
-    map.addControl(meteorFloodControl(dispatch, stateRef.current), 'top-left')
+    // METEOR's tiles are fetched through the server.
+    if (!import.meta.env.VITE_NO_SERVER) map.addControl(meteorFloodControl(dispatch, stateRef.current), 'top-left')
     eventSelectRef.current = createSelect(
       (event) => dispatch({ type: 'SET_VALIDATION_EVENT', event }),
       'Real observed flood event to overlay'
@@ -682,20 +710,24 @@ export default function MapView() {
     setOptions(eventSelectRef.current, options, state.selectedValidationEvent)
   }, [state.validationEvents.list, state.selectedValidationEvent])
 
-  // Real flood-extent GeoJSON: (re)fetched whenever the selected event
-  // changes, added as a fill layer the same way basins/districts already
+  // Real flood-extent GeoJSON: fetched when the layer is shown for a newly
+  // selected event (some are too large to load unasked), added as a fill layer the same way basins/districts already
   // are. A distinct magenta from every other layer on this map (basins'
   // gray outline, districts' own fill, the risk surface's own ramp, and
   // METEOR's raster) so it never reads as any of those by accident.
   useEffect(() => {
     const map = mapRef.current
     const event = state.selectedValidationEvent
-    if (!event) return
+    if (!event || !state.validationExtentVisible || event === loadedExtentEventRef.current) return
 
+    // Never leave the previous event's extent showing under the new event's name.
+    loadedExtentEventRef.current = null
+    map.getSource(VALIDATION_EXTENT_SOURCE)?.setData({ type: 'FeatureCollection', features: [] })
     let cancelled = false
     getValidationExtentGeoJSON(event)
       .then((geojson) => {
         if (cancelled) return
+        loadedExtentEventRef.current = event
         whenReady(map, () => {
           const existing = map.getSource(VALIDATION_EXTENT_SOURCE)
           if (existing) {
@@ -743,7 +775,7 @@ export default function MapView() {
     return () => {
       cancelled = true
     }
-  }, [state.selectedValidationEvent])
+  }, [state.selectedValidationEvent, state.validationExtentVisible])
 
   // Plain visibility toggles. A layer that doesn't exist yet reads the current setting when it is created.
   useEffect(() => {
@@ -755,7 +787,7 @@ export default function MapView() {
   }, [state.riskSurfaceVisible])
 
   useEffect(() => {
-    setVisible(mapRef.current, [BUILDINGS_LAYER], state.buildingsLayerVisible)
+    setVisible(mapRef.current, [BUILDINGS_LAYER, BUILDINGS_DOTS_LAYER], state.buildingsLayerVisible)
   }, [state.buildingsLayerVisible])
 
   useEffect(() => {
@@ -834,8 +866,13 @@ export default function MapView() {
   // GeoTIFF, not a network round trip.
   useEffect(() => {
     const map = mapRef.current
-    const result = state.overlay.result
-    if (!result) return
+    const { result, status } = state.overlay
+    if (!result) {
+      // The area or criteria changed: the old picture no longer belongs to anything on the page.
+      // While the same map is only being made again, it stays until the new one is ready.
+      if (status !== 'loading') whenReady(map, () => removeSourceWithLayers(map, RISK_SURFACE_SOURCE, [RISK_SURFACE_LAYER]))
+      return
+    }
 
     let cancelled = false
 
@@ -846,14 +883,13 @@ export default function MapView() {
         if (cancelled) return
         riskBytesRef.current = { url: result.data_url, bytes }
       }
-      // No maxSize -- full-resolution decode, unlike CriterionSnapshot's
-      // thumbnails: every pixel needs to be geographically accurate here.
-      const { dataUrl } = await decodeGeoTiffToDataUrl(bytes, {
+      const { dataUrl, coordinates } = await geoTiffToMercatorPicture(bytes, {
+        grid: result.grid,
+        maxSide: maxPictureSide(map),
         nodata: result.nodata_value,
         colorFn: (v) => riskValueToRgb(v, state.riskColorScheme),
       })
       if (cancelled) return
-      const coordinates = gridCornersToWgs84(result.grid)
 
       whenReady(map, () => {
         removeSourceWithLayers(map, RISK_SURFACE_SOURCE, [RISK_SURFACE_LAYER])
@@ -872,7 +908,7 @@ export default function MapView() {
     return () => {
       cancelled = true
     }
-  }, [state.overlay.result, state.riskColorScheme])
+  }, [state.overlay.result, state.overlay.status, state.riskColorScheme])
 
   // --- classified buildings overlay (state.report.result.buildings) ---
   // Unlike the risk-surface layer above, this data is already in memory
@@ -890,7 +926,32 @@ export default function MapView() {
     if (!buildings) return
 
     whenReady(map, () => {
-      removeSourceWithLayers(map, BUILDINGS_SOURCE, [BUILDINGS_LAYER])
+      removeSourceWithLayers(map, BUILDINGS_SOURCE, [BUILDINGS_LAYER, BUILDINGS_DOTS_LAYER])
+      if (buildings.getTile) {
+        maplibregl.addProtocol(BUILDINGS_PROTOCOL, async ({ url }) => {
+          const [z, x, y] = url.split('//')[1].split('/').map(Number)
+          return { data: await buildings.getTile(z, x, y) }
+        })
+        map.addSource(BUILDINGS_SOURCE, {
+          type: 'vector', tiles: [`${BUILDINGS_PROTOCOL}://{z}/{x}/{y}`],
+          minzoom: BUILDINGS_TILE_ZOOM, maxzoom: BUILDINGS_TILE_ZOOM,
+        })
+        map.addLayer({
+          id: BUILDINGS_DOTS_LAYER,
+          type: 'circle',
+          source: BUILDINGS_SOURCE,
+          'source-layer': 'buildings',
+          minzoom: BUILDINGS_MIN_ZOOM,
+          paint: {
+            'circle-color': BUILDINGS_FILL_COLOR,
+            'circle-radius': BUILDINGS_DOT_RADIUS,
+            'circle-stroke-color': 'rgba(0, 0, 0, 0.55)',
+            'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 0.3, 16, 1],
+          },
+          layout: { visibility: visibility(stateRef.current.buildingsLayerVisible) },
+        })
+        return
+      }
       map.addSource(BUILDINGS_SOURCE, { type: 'geojson', data: buildings })
       map.addLayer({
         id: BUILDINGS_LAYER,
@@ -1007,6 +1068,8 @@ export default function MapView() {
       })
       map.on('mouseleave', layerId, () => setIdleCursor(map, stateRef.current.aoiMode))
     }
+    // No hover cursor for the dots: it would test up to 100,000 of them at every pointer move.
+    map.on('click', BUILDINGS_DOTS_LAYER, (e) => showPopup(map, e.lngLat, buildingPopup(e.features[0].properties)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -1092,7 +1155,7 @@ function setupDrawInteraction(map, stateRef, dispatch) {
     e.preventDefault()
   })
 
-  map.on('mousemove', (e) => {
+  const onMove = (e) => {
     if (stateRef.current.drawShape === 'rectangle') {
       if (!startLngLat) return
       const bbox = cornersToBbox(startLngLat, [e.lngLat.lng, e.lngLat.lat])
@@ -1109,9 +1172,10 @@ function setupDrawInteraction(map, stateRef, dispatch) {
     if (polygonVertices.length === 0) return
     const preview = [...polygonVertices, [e.lngLat.lng, e.lngLat.lat]]
     showPreview(toFeature(preview.length >= 3 ? ringToPolygon(preview) : { type: 'LineString', coordinates: preview }))
-  })
+  }
+  map.on('mousemove', onMove)
 
-  map.on('mouseup', (e) => {
+  const onUp = (e) => {
     if (stateRef.current.drawShape !== 'rectangle' || !startLngLat) return
     const bbox = cornersToBbox(startLngLat, [e.lngLat.lng, e.lngLat.lat])
     startLngLat = null
@@ -1130,7 +1194,22 @@ function setupDrawInteraction(map, stateRef, dispatch) {
     }
 
     dispatch({ type: 'SET_AOI', aoi: { bbox, polygon: null, source: 'draw' } })
+  }
+  map.on('mouseup', onUp)
+
+  // One finger draws. A second finger gives up the rectangle, so two still zoom the map.
+  const cancelTouch = () => {
+    if (!startLngLat) return
+    startLngLat = null
+    clearPreview()
+  }
+  map.on('touchstart', (e) => {
+    if (e.points.length !== 1) return cancelTouch()
+    if (isDrawing('rectangle')) startLngLat = [e.lngLat.lng, e.lngLat.lat]
   })
+  map.on('touchmove', (e) => startLngLat && onMove(e))
+  map.on('touchend', onUp)
+  map.on('touchcancel', cancelTouch)
 
   // --- polygon mode: click to place each vertex; close by clicking near
   // the first vertex again, or via the sidebar's explicit "Finish shape"

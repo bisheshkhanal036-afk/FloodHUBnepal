@@ -41,7 +41,7 @@
 // is what actually isolated the cause to lazy-loading + imperative
 // WebGL specifically, not lazy-loading in general. LandingPage/
 // ModeSelect stay eager too (the real first paint, cheap on their own).
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import { AppStateProvider } from './state/AppStateContext'
 import LandingPage from './components/LandingPage'
 import ModeSelect from './components/ModeSelect'
@@ -63,8 +63,24 @@ function ViewLoadingFallback() {
   )
 }
 
+/** The page is in the address (#tool), so Back and reload work. Any other # is a place on the landing page. */
+const PAGES = ['modes', 'citizen', 'tool']
+const currentPage = () => PAGES.find((page) => window.location.hash === `#${page}`) ?? 'landing'
+
+function setView(page) {
+  const { pathname, search } = window.location
+  window.history.pushState(null, '', page === 'landing' ? pathname + search : `#${page}`)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+  window.scrollTo(0, 0)
+}
+
 function App() {
-  const [view, setView] = useState('landing')
+  const [view, showView] = useState(currentPage)
+  useEffect(() => {
+    const update = () => showView(currentPage())
+    window.addEventListener('popstate', update) // also fires when the # is edited by hand
+    return () => window.removeEventListener('popstate', update)
+  }, [])
 
   if (view === 'landing') {
     return (
@@ -86,12 +102,16 @@ function App() {
     )
   }
 
-  // Citizen Mode is deliberately outside AppStateProvider: it shares the
-  // backend with the researcher tool, not the frontend state tree.
+  // Citizen Mode uses nothing from AppStateProvider. The provider is only here to apply
+  // the visitor's theme when this page is opened directly.
   // Eager import (see the top-of-file comment) -- no Suspense needed
   // here any more since CitizenView is no longer lazy.
   if (view === 'citizen') {
-    return <CitizenView onBack={() => setView('modes')} />
+    return (
+      <AppStateProvider>
+        <CitizenView onBack={() => setView('modes')} />
+      </AppStateProvider>
+    )
   }
 
   return (

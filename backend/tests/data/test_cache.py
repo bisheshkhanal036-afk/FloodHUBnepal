@@ -114,3 +114,25 @@ def test_write_failure_leaves_no_partial_file_at_the_cache_path(test_aoi: AOI, m
     cache_dir = os.path.dirname(cache_path)
     leftovers = [f for f in os.listdir(cache_dir) if f.endswith(".tmp")] if os.path.isdir(cache_dir) else []
     assert leftovers == []
+
+
+def test_trim_deletes_the_oldest_files_first_and_never_recent_ones(monkeypatch, tmp_path):
+    import os
+    import time
+
+    from app.data import cache, config
+
+    processed = tmp_path / "cache" / "processed"
+    monkeypatch.setattr(config, "PROCESSED_CACHE_DIR", processed)
+    outside = tmp_path / "cache" / "research.pkl"
+    ages = {processed / "a" / "old": 5000, processed / "b" / "older": 9000, processed / "a" / "new": 1, outside: 99999}
+    for path, age in ages.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * 100)
+        os.utime(path, (time.time() - age,) * 2)
+
+    assert cache.trim_cache(300) == 0
+    assert cache.trim_cache(200) == 1
+    assert {p.name for p in processed.rglob("*") if p.is_file()} == {"old", "new"}
+    assert cache.trim_cache(0) == 1  # "new" may still be in use
+    assert (processed / "a" / "new").exists() and outside.exists()

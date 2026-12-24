@@ -2379,6 +2379,11 @@ See `.env.example` for the optional settings; copy it to `.env` to use them.
     unit test on `_whole_pixel_window`'s own margin math, and an
     end-to-end coverage test using a realistically-sized (not
     artificially generous) fixture. Full suite (425 tests) green.
+- **Automatic validation event**: `POST
+  /api/overlay/validation-events/matches` takes only an `aoi` and returns
+  the events with recorded flooding inside it, largest overlap first. The
+  frontend calls it as soon as an area is chosen, alongside the risk
+  computation, and selects the first match unless the user picks another.
 - Backend: **real-flood validation** — `POST /api/overlay/validate` and
   `GET /api/overlay/validation-events`, at the user's request after a
   wider research thread into what real historical Nepal flood data

@@ -13,6 +13,12 @@ import { useAppState } from '../state/AppStateContext'
 import AttributionList from './AttributionList'
 import ReclassificationTable from './ReclassificationTable'
 
+const ODBL_LAYERS = ['dist_to_river', 'dist_to_road', 'building_density', 'flood_hazard_meteor']
+const mixesShareAlike = (criteria) => {
+  const ids = (criteria ?? []).map((c) => c.id)
+  return ids.includes('soil_infiltration') && ids.some((id) => ODBL_LAYERS.includes(id))
+}
+
 export default function ResultPanel() {
   const { state, dispatch } = useAppState()
   const { result, criteriaUsed, weightsUsed } = state.overlay
@@ -22,12 +28,12 @@ export default function ResultPanel() {
 
   return (
     <div className="result-panel">
-      <h4>Risk surface</h4>
+      <h4>Susceptibility map</h4>
 
       <p className="field-warning">
-        The reclassification breakdown below uses this app's built-in default thresholds — placeholder,
-        equal-interval breaks, not sourced from flood-risk literature or calibrated against real Kathmandu Valley
-        data. Treat the resulting risk surface as illustrative of the pipeline, not as a validated assessment.
+        This map has not been checked on the ground. Unless you changed them, its classes come from the spread of
+        values in your area, not from flood research. How well it matches recorded floods varies a lot from place to
+        place, and it is weakest on the plains.
       </p>
 
       <label className="result-panel__visibility-toggle">
@@ -36,7 +42,7 @@ export default function ResultPanel() {
           checked={state.riskSurfaceVisible}
           onChange={() => dispatch({ type: 'TOGGLE_RISK_SURFACE_VISIBLE' })}
         />
-        Show risk surface on map
+        Show susceptibility on map
       </label>
 
       <div className="result-panel__scheme-picker">
@@ -69,19 +75,32 @@ export default function ResultPanel() {
           ))}
         </div>
         <div className="legend__ramp-labels">
-          <span>Low risk</span>
-          <span>High risk</span>
+          <span>Lower susceptibility</span>
+          <span>Higher susceptibility</span>
         </div>
       </div>
 
+      <p className="panel__hint">
+        Values compare places within your chosen area. They are not an absolute flood hazard, and the same place can
+        get a different class in a different area.
+      </p>
+
       <div className="result-panel__downloads">
-        <a href={absoluteDataUrl(result.data_url)} className="result-panel__download-link">
-          Download risk surface (.tif)
+        <a href={absoluteDataUrl(result.data_url)} download="khola-risk-surface.tif" className="result-panel__download-link">
+          Download susceptibility map (.tif)
         </a>
-        <a href={absoluteDataUrl(result.hazard_classes_data_url)} className="result-panel__download-link">
+        <a href={absoluteDataUrl(result.hazard_classes_data_url)} download="khola-hazard-classes.tif" className="result-panel__download-link">
           Download hazard classes (.tif)
         </a>
       </div>
+
+      {import.meta.env.VITE_NO_SERVER && (
+        <p className="panel__hint">
+          The data behind these files keep their own licences, listed below.
+          {mixesShareAlike(criteriaUsed) &&
+            ' This map combines OpenStreetMap or METEOR data (ODbL) with OpenLandMap soil data (CC BY-SA 4.0). Both have share-alike terms that may conflict, so check them before you pass the files on.'}
+        </p>
+      )}
 
       {result.source_warnings.length > 0 && (
         <div className="result-panel__warnings">

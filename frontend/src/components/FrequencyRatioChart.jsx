@@ -56,7 +56,7 @@ export default function FrequencyRatioChart({ byClass, monotonic }) {
           {monotonic ? '✓ Increases monotonically across classes' : '✗ Does not increase monotonically'}
         </span>
       </div>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="frequency-ratio-chart__svg" role="img" aria-label="Frequency ratio per hazard class">
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="frequency-ratio-chart__svg" role="img" aria-label="Flooded share of each hazard class">
         <line x1={PAD_LEFT} y1={baselineY} x2={WIDTH - PAD_RIGHT} y2={baselineY} className="frequency-ratio-chart__axis" />
 
         {byClass.map((c, i) => {
