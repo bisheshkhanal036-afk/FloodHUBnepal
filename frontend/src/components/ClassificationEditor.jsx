@@ -9,11 +9,10 @@
 // backend can compute. A live preview (reusing ReclassificationTable)
 // always reflects whatever's currently active, whether hand-typed or
 // fetched.
-import { useEffect } from 'react'
-import { computeCriterionBreaks } from '../api/client'
 import { WORLDCOVER_LABELS } from '../config/criteria'
 import { breaksToRules, isIncreasing, selectClassificationMethod } from '../lib/classification'
-import { newRequestId, useAppState } from '../state/AppStateContext'
+import { useAppState } from '../state/AppStateContext'
+import { fetchClassBreaks } from '../state/useClassBreaks'
 import ErrorNotice from './ErrorNotice'
 import ReclassificationTable from './ReclassificationTable'
 
@@ -45,35 +44,6 @@ export default function ClassificationEditor({ criterion }) {
 
 function ContinuousEditor({ criterion, entry, aoi, streamThresholdCells, dispatch }) {
   const { method, breaks, fetch } = entry
-
-  // Fetch candidate breaks once per (criterion, AOI) whenever a
-  // non-manual method is selected and hasn't been fetched yet -- not on
-  // every method switch, so flipping back and forth between e.g.
-  // Quantile and Jenks after the first fetch is instant (the response
-  // already carries all 3 methods' breaks at once). For drainage_density/
-  // hand, a stream-threshold change resets fetch.status back to 'idle'
-  // (AppStateContext's SET_STREAM_THRESHOLD_CELLS reducer case) so this
-  // effect re-fires the same way an AOI change already does -- no
-  // separate streamThresholdCells dependency needed here, just always
-  // send its current value whenever a fetch does happen.
-  function fetchBreaks() {
-    if (!aoi) return
-    const request = { id: criterion.id, requestId: newRequestId() }
-    dispatch({ type: 'CLASSIFICATION_BREAKS_LOADING', ...request })
-    computeCriterionBreaks({
-      aoi: { bbox: aoi.bbox, polygon: aoi.polygon || null },
-      source: criterion.id,
-      stream_threshold_cells: streamThresholdCells,
-    })
-      .then((data) => dispatch({ type: 'CLASSIFICATION_BREAKS_LOADED', ...request, data }))
-      .catch((error) => dispatch({ type: 'CLASSIFICATION_BREAKS_ERROR', ...request, error }))
-  }
-
-  useEffect(() => {
-    if (method === 'manual' || fetch.status !== 'idle' || !aoi) return
-    fetchBreaks()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-fetch only on method/aoi/fetch.status change, not on every breaks edit; the retry button below calls fetchBreaks directly instead of going through this effect
-  }, [method, aoi, criterion.id, fetch.status])
 
   function selectMethod(newMethod) {
     if (newMethod === 'manual') {
@@ -118,7 +88,7 @@ function ContinuousEditor({ criterion, entry, aoi, streamThresholdCells, dispatc
         <p className="panel__hint">Computing {METHODS.find((m) => m.id === method).label.toLowerCase()} breaks…</p>
       )}
       {fetch.status === 'error' && method !== 'manual' && (
-        <ErrorNotice error={fetch.error} fallback="Could not compute breaks." onRetry={fetchBreaks} />
+        <ErrorNotice error={fetch.error} fallback="Could not compute breaks." onRetry={() => fetchClassBreaks({ aoi, streamThresholdCells }, dispatch, criterion.id)} />
       )}
       {fetch.status === 'loaded' && (
         <p className="panel__hint">

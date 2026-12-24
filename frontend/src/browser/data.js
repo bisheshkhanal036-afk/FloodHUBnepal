@@ -118,8 +118,34 @@ export function findLayer(manifest, id) {
 const TRIES = 3
 const OUT_OF_DATE = 'The map data has been updated since you opened this page. Reload the page to continue.'
 
-/** One window of one region's file. */
-async function readWindow(url, window, region) {
+/**
+ * The windows to read: all of it for a rectangle; for a polygon, only what its tiles need in
+ * each row of tiles. Files are stored in tiles, and a tile is downloaded whole or not at all.
+ */
+function windowsWithin([left, top, right, bottom], col, row, { grid, inside }, tileWidth, tileHeight) {
+  if (!inside || !tileWidth || !tileHeight) return [[left, top, right, bottom]]
+  const windows = []
+  for (let from = top; from < bottom;) {
+    const to = Math.min(bottom, (Math.floor(from / tileHeight) + 1) * tileHeight)
+    let [first, last] = [Infinity, -1]
+    for (let r = from; r < to; r++) {
+      const start = (row + r - top) * grid.width + col - left
+      for (let c = left; c < Math.min(right, first); c++) if (inside[start + c]) { first = c; break }
+      for (let c = right - 1; c > last && c >= left; c--) if (inside[start + c]) { last = c; break }
+    }
+    if (last >= 0) {
+      windows.push([
+        Math.max(left, Math.floor(first / tileWidth) * tileWidth), from,
+        Math.min(right, (Math.floor(last / tileWidth) + 1) * tileWidth), to,
+      ])
+    }
+    from = to
+  }
+  return windows
+}
+
+/** What an area needs of one region's file: [{ window, cells }]. */
+async function readPart(url, { window, col, row }, area, region) {
   let failure
   for (let attempt = 0; attempt < TRIES; attempt++) {
     if (attempt) {
@@ -133,7 +159,8 @@ async function readWindow(url, window, region) {
         failure = new ApiError(OUT_OF_DATE, { status: 500, code: 'map_data_updated' })
         continue
       }
-      return (await image.readRasters({ window }))[0]
+      const windows = windowsWithin(window, col, row, area, image.getTileWidth?.(), image.getTileHeight?.())
+      return await Promise.all(windows.map(async (w) => ({ window: w, cells: (await image.readRasters({ window: w }))[0] })))
     } catch (error) {
       failure = error
     }
@@ -141,16 +168,18 @@ async function readWindow(url, window, region) {
   throw failure
 }
 
-/** One layer's packed codes over the whole area, with nodata where no region reaches. */
-async function readCodes(base, manifest, layer, { grid, parts }) {
+/** One layer's packed codes over the whole area, with nodata where no region reaches. Outside a polygon, cells may be nodata too. */
+async function readCodes(base, manifest, layer, area) {
+  const { grid, parts } = area
   const codes = new (layer.dtype === 'uint16' ? Uint16Array : Uint8Array)(grid.width * grid.height).fill(layer.nodata)
-  await Promise.all(parts.map(async ({ id, window, col, row }) => {
-    let cells
+  await Promise.all(parts.map(async (part) => {
+    const { id, window: [left, top], col, row } = part
+    let pieces
     try {
       // A layer can live on another site: its own `base` then replaces the data folder's address.
       // The version keeps parts of an older file, still in the visitor's cache, out of this one.
       const url = new URL(`${layer.base ?? ''}layers/${layer.id}/${id}.tif?v=${manifest.built ?? 0}`, base)
-      cells = await readWindow(url, window, manifest.regions.find((r) => r.id === id))
+      pieces = await readPart(url, part, area, manifest.regions.find((r) => r.id === id))
     } catch (error) {
       if (error.code === 'map_data_updated') throw error
       const reason = error.errors?.[0]?.message ?? error.message
@@ -158,12 +187,14 @@ async function readCodes(base, manifest, layer, { grid, parts }) {
         'Check your connection and try again. If it keeps failing, reload the page.',
         { status: 503, code: 'data_source_unavailable' })
     }
-    if (cells.BYTES_PER_ELEMENT !== codes.BYTES_PER_ELEMENT) {
-      throw new ApiError(OUT_OF_DATE, { status: 500, code: 'map_data_updated' })
-    }
-    const width = window[2] - window[0]
-    for (let r = 0; r * width < cells.length; r++) {
-      codes.set(cells.subarray(r * width, (r + 1) * width), (row + r) * grid.width + col)
+    for (const { window, cells } of pieces) {
+      if (cells.BYTES_PER_ELEMENT !== codes.BYTES_PER_ELEMENT) {
+        throw new ApiError(OUT_OF_DATE, { status: 500, code: 'map_data_updated' })
+      }
+      const width = window[2] - window[0]
+      for (let r = 0; r * width < cells.length; r++) {
+        codes.set(cells.subarray(r * width, (r + 1) * width), (row + window[1] - top + r) * grid.width + col + window[0] - left)
+      }
     }
   }))
   return codes

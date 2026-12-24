@@ -16,10 +16,12 @@ const manifest = {
 
 // Each cell of a test file holds a number that depends on its place on the national grid.
 const codeAt = (col, row) => (col * 7 + row * 3) % 250
+let cellsRead = 0
 function serveRegions() {
   fromUrl.mockImplementation(async (url) => {
     const region = manifest.regions.find((r) => new URL(url).pathname.endsWith(`layers/twi/${r.id}.tif`))
-    return { getImage: async () => ({ getWidth: () => region.width, getHeight: () => region.height, readRasters: async ({ window: [left, top, right, bottom] }) => {
+    return { getImage: async () => ({ getWidth: () => region.width, getHeight: () => region.height, getTileWidth: () => 64, getTileHeight: () => 64, readRasters: async ({ window: [left, top, right, bottom] }) => {
+      cellsRead += (right - left) * (bottom - top)
       const cells = new Uint8Array((right - left) * (bottom - top))
       for (let i = 0; i < cells.length; i++) {
         cells[i] = codeAt(region.col + left + (i % (right - left)), region.row + top + Math.floor(i / (right - left)))
@@ -71,6 +73,25 @@ describe('readLayer', () => {
       if (codes[i] !== (where === 'none' ? 255 : codeAt(c, r))) throw new Error(`wrong cell ${c}, ${r}`)
     }
     expect(Math.min(...Object.values(seen))).toBeGreaterThan(0)
+  })
+  it('reads every cell inside a polygon, and skips tiles that lie wholly outside it', async () => {
+    serveRegions()
+    // A thin diagonal strip, across both regions.
+    const ring = [[83.901, 28.151], [83.915, 28.151], [84.039, 28.269], [84.025, 28.269], [83.901, 28.151]]
+    const area = openArea(manifest, { bbox: BOX, polygon: { type: 'Polygon', coordinates: [ring] } })
+    cellsRead = 0
+    const { codes } = await readLayer('http://x/data/', manifest, area, 'twi')
+    const { width, height, origin } = area.grid
+    const [col, row] = [(origin[0] - 172650) / 30, (3173010 - origin[1]) / 30]
+    let checked = 0
+    for (let i = 0; i < width * height; i++) {
+      const [c, r] = [col + (i % width), row + Math.floor(i / width)]
+      if (!area.inside[i] || (c >= 900 && r < 1400)) continue
+      checked++
+      if (codes[i] !== codeAt(c, r)) throw new Error(`wrong cell ${c}, ${r}`)
+    }
+    expect(checked).toBeGreaterThan(5000)
+    expect(cellsRead).toBeLessThan(0.6 * width * height)
   })
   it('downloads a layer once, but tries again after a failure', async () => {
     fromUrl.mockRejectedValue(new Error('offline'))

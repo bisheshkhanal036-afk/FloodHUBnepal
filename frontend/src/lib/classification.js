@@ -94,11 +94,7 @@ export function rulesForClassification(criterion, entry) {
  * breaks returns all 3 methods' breaks in one response, so switching
  * between them after the first fetch never needs a second request),
  * applies them immediately; otherwise just sets the method, and
- * ClassificationEditor.jsx's own per-criterion fetch effect (which runs
- * whenever the criterion is checked, regardless of whether its
- * "Customize breaks" <details> is expanded -- a native <details> always
- * mounts its children, just CSS-hides them when closed) picks up the
- * fetch from there.
+ * state/useClassBreaks.js fetches them.
  *
  * Shared by ClassificationEditor.jsx's own per-criterion method buttons
  * AND CriteriaPanel.jsx's bulk "Auto-classify all" action, so both take

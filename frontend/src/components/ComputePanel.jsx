@@ -53,10 +53,12 @@ export default function ComputePanel() {
     return !isIncreasing(entry.breaks)
   })
   // Breaks still being worked out would silently be the placeholders.
-  const waitingFor = selectedIds.find((id) => {
-    const entry = state.classification[id]
-    return entry && entry.method !== 'manual' && entry.fetch.status !== 'loaded'
+  const automatic = selectedIds.filter((id) => {
+    const { method } = state.classification[id] ?? {}
+    return method && method !== 'manual'
   })
+  const pending = automatic.filter((id) => state.classification[id].fetch.status !== 'loaded')
+  const waitingFor = pending.find((id) => state.classification[id].fetch.status === 'error') ?? pending[0]
   const disabled =
     missingAoi ||
     !complete ||
@@ -72,7 +74,8 @@ export default function ComputePanel() {
   else if (waitingFor) {
     disabledReason = state.classification[waitingFor].fetch.status === 'error'
       ? `${CRITERIA_BY_ID[waitingFor].label}'s classes could not be worked out. Open its "Customize breaks" to try again or type your own.`
-      : 'Working out the classes for your area…'
+      : `Getting the map data for your area: ${automatic.length - pending.length} of ${automatic.length} layers ready. ` +
+        'A large district can take a minute.'
   }
 
   async function handleCompute() {

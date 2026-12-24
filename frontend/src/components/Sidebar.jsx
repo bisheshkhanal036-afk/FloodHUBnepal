@@ -25,6 +25,7 @@ import ComputePanel from './ComputePanel'
 import ResultPanel from './ResultPanel'
 import ReportPanel from './ReportPanel'
 import SheltersPanel from './SheltersPanel'
+import { useClassBreaks } from '../state/useClassBreaks'
 import ValidationPanel from './ValidationPanel'
 import MeteorComparisonPanel from './MeteorComparisonPanel'
 
@@ -33,6 +34,7 @@ export default function Sidebar({ onBackToLanding }) {
   const selectedIds = useSelectedCriteriaIds()
   const { complete: weightsComplete } = useFinalWeights()
   useValidationEventMatches()
+  useClassBreaks()
   const [aboutOpen, setAboutOpen] = useState(false)
   const [overrides, setOverrides] = useState({})
 
