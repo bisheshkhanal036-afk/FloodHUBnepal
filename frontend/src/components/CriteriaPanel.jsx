@@ -11,6 +11,7 @@ import { selectClassificationMethod } from '../lib/classification'
 import { useAppState } from '../state/AppStateContext'
 import ClassificationEditor from './ClassificationEditor'
 import LiteratureModal from './LiteratureModal'
+import RecommendedSetup from './RecommendedSetup'
 
 // Same 3 non-manual methods ClassificationEditor.jsx's own per-criterion
 // picker offers -- 'jenks' (Fisher-Jenks "Natural Breaks") is this bulk
@@ -147,6 +148,7 @@ export default function CriteriaPanel() {
 
   return (
     <div className="criteria-panel">
+      <RecommendedSetup />
       <button
         type="button"
         className="link-button criteria-panel__select-all"

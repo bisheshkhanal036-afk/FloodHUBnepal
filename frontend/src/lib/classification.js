@@ -72,6 +72,13 @@ export function defaultClassificationEntry(criterion) {
   }
 }
 
+/** Whether the user has set this criterion's classes by hand. */
+export function hasOwnClasses(criterion, entry) {
+  if (criterion.type !== 'categorical') return entry.method === 'manual' && !entry.fetch.tooUniform
+  const standard = rulesToCodeClasses(criterion.defaultReclassificationRules)
+  return Object.keys(standard).some((code) => entry.riskClassByCode[code] !== standard[code])
+}
+
 /** The reclassification_rules to actually submit for `criterion`, given its current classification entry. */
 export function rulesForClassification(criterion, entry) {
   if (!entry) return criterion.defaultReclassificationRules

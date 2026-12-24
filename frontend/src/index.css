@@ -340,6 +340,8 @@ input[type='radio'] {
   white-space: nowrap;
 }
 
+.basemap-control__name--short { display: none; }
+
 .basemap-control__toggle {
   border: none;
   border-left: 1px solid var(--color-border);
@@ -2017,6 +2019,24 @@ input[type='radio'] {
   margin: 0.3rem 0 0;
 }
 
+.recommended-setup { margin-bottom: var(--space-3); }
+.recommended-setup .panel__hint { margin-top: var(--space-2); }
+.recommended-setup__button {
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.recommended-setup__button:hover:not(:disabled) { background: color-mix(in srgb, var(--color-primary) 12%, transparent); }
+.recommended-setup__button:disabled { border-color: var(--color-border); color: var(--color-text-muted); cursor: default; }
+
 .criteria-panel__select-all {
   display: block;
   margin-bottom: var(--space-2);
@@ -3401,9 +3421,12 @@ input[type='radio'] {
   .report-overlay { position: fixed; z-index: 20; }
 
   /* The two map controls share one row, which leaves more of the map in sight. */
-  .maplibregl-ctrl-top-left { display: flex; }
+  .maplibregl-ctrl-top-left { display: flex; flex-wrap: wrap; }
   .maplibregl-ctrl-top-left .basemap-control { flex: 0 1 auto; min-width: 0; margin-right: 0; }
-  .maplibregl-ctrl-top-left .basemap-control:first-child { flex: none; }
+  .maplibregl-ctrl-top-left .basemap-control:first-child,
+  .maplibregl-ctrl-top-left .basemap-control:nth-child(2) { flex: none; }
+  .basemap-control__name--long { display: none; }
+  .basemap-control__name--short { display: inline; }
 
   .mode-select { padding: var(--space-4); gap: var(--space-4); }
   .mode-card { padding: var(--space-5); }

@@ -264,7 +264,13 @@ function basemapControl(dispatch, state) {
 function meteorFloodControl(dispatch, state) {
   const label = document.createElement('span')
   label.className = 'basemap-control__label'
-  label.textContent = METEOR_FLOOD_NAME
+  // A phone has room for the short name only; the legend gives the full one.
+  for (const [size, text] of [['long', METEOR_FLOOD_NAME], ['short', 'METEOR']]) {
+    const name = document.createElement('span')
+    name.className = `basemap-control__name--${size}`
+    name.textContent = text
+    label.append(name)
+  }
   return new ToggleControl({
     content: label,
     className: ' meteor-flood-control',

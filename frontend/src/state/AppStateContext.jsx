@@ -9,7 +9,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer } from 'react
 import {
   CANONICAL_CLUSTERS,
   CRITERIA,
-  CRITERIA_BY_ID,
+  CRITERIA_BY_ID, RECOMMENDED_CRITERIA,
   DATA_GAP_CRITERIA,
   STREAM_THRESHOLD_SOURCE_IDS,
   criteriaByCluster,
@@ -579,6 +579,14 @@ function reducer(state, action) {
         ...withCriteria(state, criteriaEnabled, classification),
         dataGapNotice: DATA_GAP_CRITERIA,
       }
+    }
+
+    case 'USE_RECOMMENDED_SETUP': {
+      const criteriaEnabled = Object.fromEntries(CRITERIA.map((c) => [c.id, RECOMMENDED_CRITERIA.includes(c.id)]))
+      // Everything starts fresh, so that the button always gives the same setup.
+      const next = withCriteria(state, criteriaEnabled, resetClassificationForCheckedCriteria(criteriaEnabled))
+      const gaps = DATA_GAP_CRITERIA.filter((id) => criteriaEnabled[id])
+      return { ...reducer(next, { type: 'SET_WEIGHT_MODE', mode: 'equal' }), dataGapNotice: gaps.length ? gaps : null }
     }
 
     case 'DISMISS_DATA_GAP_NOTICE':

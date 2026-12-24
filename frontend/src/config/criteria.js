@@ -418,3 +418,12 @@ export function criteriaByCluster() {
   for (const criterion of CRITERIA) map[criterion.cluster].push(criterion)
   return map
 }
+
+/**
+ * What the "Use recommended setup" button selects, with equal weights: terrain, water and land
+ * only, no exposure. Soil is left out: it did not improve the match with recorded floods, has
+ * no values in the high mountains, and its licence may conflict with that of OpenStreetMap.
+ */
+export const RECOMMENDED_CRITERIA = [
+  'dem_elevation', 'dem_slope', 'twi', 'hand', 'dist_to_river', 'drainage_density', 'worldcover_land_cover',
+]

@@ -8,7 +8,7 @@
 // has nothing to lose, and AHP/manual state persists across toggling
 // between the two of them).
 import { CRITERIA_BY_ID } from '../config/criteria'
-import { isDefaultMatrix } from '../lib/ahpMatrix'
+import { weightWork } from '../lib/weightWork'
 import { useAppState, useFinalWeights, useSelectedCriteriaIds } from '../state/AppStateContext'
 import AHPPanel from './AHPPanel'
 import ManualWeightsPanel from './ManualWeightsPanel'
@@ -19,16 +19,6 @@ const MODES = [
   ['ahp', 'Customize weights with AHP'],
   ['manual', 'Type weights'],
 ]
-
-function hasAhpWork(ahpMatrices) {
-  return !isDefaultMatrix(ahpMatrices.cluster.matrix) || Object.values(ahpMatrices.withinCluster).some((m) => !isDefaultMatrix(m.matrix))
-}
-
-function hasManualWork(manualWeights) {
-  const values = Object.values(manualWeights)
-  if (values.length < 2) return false
-  return values.some((v) => v !== values[0])
-}
 
 export default function WeightingPanel() {
   const { state, dispatch } = useAppState()
@@ -41,13 +31,8 @@ export default function WeightingPanel() {
 
   function switchTo(mode) {
     if (mode === 'equal') {
-      const wouldDiscard =
-        (state.weightMode === 'ahp' && hasAhpWork(state.ahpMatrices)) ||
-        (state.weightMode === 'manual' && hasManualWork(state.manualWeights))
-      if (wouldDiscard) {
-        const label = state.weightMode === 'ahp' ? 'AHP pairwise comparisons' : 'typed weights'
-        if (!window.confirm(`Switching to equal weights will discard your ${label}. Continue?`)) return
-      }
+      const lost = weightWork(state)
+      if (lost && !window.confirm(`Switching to equal weights will discard your ${lost}. Continue?`)) return
     }
     dispatch({ type: 'SET_WEIGHT_MODE', mode })
   }
