@@ -12,7 +12,7 @@
 
 ![Khola in a browser, showing a flood susceptibility map of the Kathmandu Valley]({figures}/khola-research-tool.jpg)
 
-This repository holds the **published website**: the built program, the district and basin outlines, the recorded floods and the building points. It is made by a script, so please do not edit the files here.
+This repository holds the **published website**: the built program, the district and basin outlines, the recorded floods, the building points and the picture of the METEOR flood model. It is made by a script, so please do not edit the files here.
 
 | To find | Go to |
 |---|---|
@@ -22,7 +22,7 @@ This repository holds the **published website**: the built program, the district
 
 ## What Khola does
 
-Choose an area of Nepal, combine map layers such as elevation, slope and height above nearest drainage, set their weights, and get a map in five susceptibility classes. You can compare it with recorded floods, summarise it by area, population and buildings, and download it as GeoTIFF. Citizen Mode gives a plain-language result for places in the Kathmandu Valley, in English and Nepali.
+Choose an area of Nepal, combine map layers such as elevation, slope and height above nearest drainage, set their weights, and get a map in five susceptibility classes. You can compare it with recorded floods and the METEOR flood model, summarise it by area, population and buildings, and download it as GeoTIFF. Citizen Mode gives a plain-language result for places in the Kathmandu Valley, in English and Nepali.
 
 All calculations run in the visitor's browser. There is no server, account or database.
 

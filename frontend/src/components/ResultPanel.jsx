@@ -12,12 +12,7 @@ import { RISK_COLOR_SCHEMES, RISK_COLOR_SCHEME_LABELS, riskLegendStops } from '.
 import { useAppState } from '../state/AppStateContext'
 import AttributionList from './AttributionList'
 import ReclassificationTable from './ReclassificationTable'
-
-const ODBL_LAYERS = ['dist_to_river', 'dist_to_road', 'building_density', 'flood_hazard_meteor']
-const mixesShareAlike = (criteria) => {
-  const ids = (criteria ?? []).map((c) => c.id)
-  return ids.includes('soil_infiltration') && ids.some((id) => ODBL_LAYERS.includes(id))
-}
+import ShareAlikeNote from './ShareAlikeNote'
 
 export default function ResultPanel() {
   const { state, dispatch } = useAppState()
@@ -94,13 +89,7 @@ export default function ResultPanel() {
         </a>
       </div>
 
-      {import.meta.env.VITE_NO_SERVER && (
-        <p className="panel__hint">
-          The data behind these files keep their own licences, listed below.
-          {mixesShareAlike(criteriaUsed) &&
-            ' This map combines OpenStreetMap or METEOR data (ODbL) with OpenLandMap soil data (CC BY-SA 4.0). Both have share-alike terms that may conflict, so check them before you pass the files on.'}
-        </p>
-      )}
+      <ShareAlikeNote criteria={criteriaUsed} />
 
       {result.source_warnings.length > 0 && (
         <div className="result-panel__warnings">

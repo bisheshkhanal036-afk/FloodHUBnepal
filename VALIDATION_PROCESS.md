@@ -257,7 +257,7 @@ not known.
 | `backend/scripts/validate_against_meteor.py` | Step 1: METEOR benchmarking script |
 | `backend/scripts/validate_against_inventory.py` | Step 3: real flood inventory validation script |
 | `backend/scripts/tune_citizen_profile.py` | Step 4: profile tuning/selection script |
-| `backend/data/raw/flood_inventory/ktm_flood_inventory.json` | The 145 harvested BIPAD flood points (a copy ships in `backend/app/citizen/resources/`) |
+| `backend/data/raw/flood_inventory/ktm_flood_inventory.json` | The 145 harvested BIPAD flood points (not included in this archive) |
 | `METEOR_VALIDATION_RESULTS.md` | Full numeric results, Parts 1 (METEOR) and 2 (inventory) |
 | `LITERATURE_REVIEW_THRESHOLDS.md` | Literature findings and the borrowed-thresholds problem |
 | `VALIDATION_PROCESS.md` | This file |

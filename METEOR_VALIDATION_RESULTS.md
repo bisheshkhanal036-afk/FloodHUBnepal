@@ -326,5 +326,5 @@ docker compose exec -T backend python /app/validate_against_inventory.py
 docker compose exec -T backend python /app/validate_against_inventory.py --split-year 2020
 ```
 
-Inventory at `backend/data/raw/flood_inventory/ktm_flood_inventory.json`
+Inventory at `backend/data/raw/flood_inventory/ktm_flood_inventory.json` (not included in this archive)
 (gitignored; regenerate from the BIPAD API).

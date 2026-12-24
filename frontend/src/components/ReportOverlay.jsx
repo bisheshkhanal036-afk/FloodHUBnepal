@@ -13,6 +13,8 @@ import { absoluteDataUrl } from '../api/client'
 import { hazardClassColor } from '../lib/colorRamp'
 import { useAppState } from '../state/AppStateContext'
 import CriterionSnapshot from './CriterionSnapshot'
+import AttributionList from './AttributionList'
+import ShareAlikeNote from './ShareAlikeNote'
 
 function formatPct(value) {
   return `${value.toFixed(1)}%`
@@ -82,6 +84,7 @@ export default function ReportOverlay() {
               Download hazard classes (.tif)
             </a>
           </div>
+          <ShareAlikeNote criteria={state.overlay.criteriaUsed} />
 
           <div className="report-panel__headline">
             <div className="report-panel__stat">
@@ -197,6 +200,8 @@ export default function ReportOverlay() {
               {result.aoi.support_status ? ` (${result.aoi.support_status})` : ''}
             </p>
           )}
+
+          <AttributionList items={result.attribution} />
 
           <p className="panel__hint">Generated {new Date(result.generated_at).toLocaleString()}</p>
         </div>

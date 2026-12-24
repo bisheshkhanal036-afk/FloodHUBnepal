@@ -72,7 +72,7 @@
   "context": {
     "percentile": {
       "en": "This location is more flood-prone than about {pct}% of the Kathmandu Valley.",
-      "ne": "यो स्थानमा काठमाडौं उपत्यकाको करिब {pct}% भूभागमा भन्दा बाढीको सम्भावना बढी देखिन्छ।"
+      "ne": "यो स्थानमा काठमाडौं उपत्यकाको करिब {pct}% भूभागको तुलनामा बाढीको सम्भावना बढी देखिन्छ।"
     },
     "river_context": {
       "en": "The nearest named river is the {name}, about {dist} m away.",

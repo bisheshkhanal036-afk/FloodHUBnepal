@@ -51,6 +51,10 @@ function AutoClassifyAll({ continuousCheckedIds, categoricalCheckedCount, aoiRea
     }
   }
 
+  const uniform = continuousCheckedIds.filter((id) => {
+    const entry = state.classification[id]
+    return entry?.method === 'manual' && entry.fetch.tooUniform
+  })
   const entries = continuousCheckedIds.map((id) => state.classification[id]).filter(Boolean)
   const loadingCount = entries.filter((e) => e.fetch.status === 'loading').length
   const errorCount = entries.filter((e) => e.fetch.status === 'error').length
@@ -89,6 +93,12 @@ function AutoClassifyAll({ continuousCheckedIds, categoricalCheckedCount, aoiRea
       </p>
       {loadingCount > 0 && <p className="panel__hint">Computing {method.replace('_', ' ')} breaks for {loadingCount} criteria…</p>}
       {errorCount > 0 && <p className="field-error">{errorCount} criteria failed to auto-classify — see each one's own "Customize breaks" section.</p>}
+      {uniform.length > 0 && (
+        <p className="field-warning">
+          {uniform.map((id) => CRITERIA_BY_ID[id].label).join(', ')}: hardly varies in your area, so fixed breaks chosen
+          for the Kathmandu Valley are used. Check them under “Customize breaks”, or leave the criterion out.
+        </p>
+      )}
       {loadingCount === 0 && errorCount === 0 && appliedCount === continuousCheckedIds.length && (
         <p className="panel__hint">All {appliedCount} applied.</p>
       )}

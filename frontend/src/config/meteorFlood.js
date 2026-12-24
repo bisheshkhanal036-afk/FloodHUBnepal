@@ -12,6 +12,6 @@ export const METEOR_DEPTHS = [
   ['#4fc3f7', '0.5 to 1 m'],
   ['#0288d1', '1 to 2 m'],
   ['#01579b', '2 m or more'],
-  ['#7e57c2', 'permanent water'],
+  ['#78909c', 'permanent water'],
 ]
 export const METEOR_TILES = { tileSize: 512, minzoom: 4, maxzoom: 10, bounds: [79.7, 26.0, 88.6, 30.8] }

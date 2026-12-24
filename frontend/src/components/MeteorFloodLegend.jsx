@@ -11,6 +11,7 @@
 // rebuilds the same request against the public host
 // (maps.meteor-project.org) that MapView.jsx's WMTS tiles already use.
 import { METEOR_DEPTHS, METEOR_FLOOD_NAME, METEOR_LAYER_ID } from '../config/meteorFlood'
+import { useState } from 'react'
 import { useAppState } from '../state/AppStateContext'
 
 const LEGEND_URL =
@@ -20,11 +21,13 @@ const LEGEND_URL =
 
 export default function MeteorFloodLegend() {
   const { state } = useAppState()
+  // Closed at first on a phone, where it would cover a third of the map.
+  const [startOpen] = useState(() => !window.matchMedia?.('(max-width: 720px)').matches)
   if (!state.meteorFloodVisible) return null
 
   return (
-    <div className="meteor-flood-legend">
-      <p className="meteor-flood-legend__title">{METEOR_FLOOD_NAME}</p>
+    <details className="meteor-flood-legend" open={startOpen}>
+      <summary className="meteor-flood-legend__title">{METEOR_FLOOD_NAME}</summary>
       {import.meta.env.VITE_NO_SERVER ? (
         <ul className="meteor-flood-legend__depths">
           {METEOR_DEPTHS.map(([colour, label]) => (
@@ -45,6 +48,9 @@ export default function MeteorFloodLegend() {
         />
       )}
       <p className="meteor-flood-legend__attribution">A model, not a recorded flood. METEOR Project / Fathom, ODbL</p>
-    </div>
+      {import.meta.env.VITE_NO_SERVER && (
+        <p className="meteor-flood-legend__attribution">Zoomed out, it shows the deepest flood nearby. Zoom in for the 90 m detail.</p>
+      )}
+    </details>
   )
 }

@@ -36,14 +36,14 @@ Choose an area, combine terrain, river, rainfall and land-surface data, and chec
 | Step | What you can do |
 |---|---|
 | **1. Choose an area** | Draw a rectangle, pick one of 77 districts or a river basin, or import a boundary file |
-| **2. Select criteria** | Combine up to 13 layers covering terrain, water, land, infrastructure and exposure |
+| **2. Select criteria** | Combine up to 13 layers covering terrain, water, land, infrastructure and exposure, or start from a recommended set of seven |
 | **3. Set class breaks** | Jenks natural breaks, quantiles, equal intervals or your own values, calculated for your area |
 | **4. Set weights** | Equal weights, your own values, or AHP pairwise comparison with a consistency check (CR < 0.10) |
 | **5. Map** | Compute a continuous score and five susceptibility classes |
-| **6. Validate** | Compare the map with observed floods, using the success-rate curve and the flooded share of each class |
+| **6. Validate** | Compare the map with observed floods, using the success-rate curve and the flooded share of each class. Compare it with the METEOR flood model, or show that model on the map |
 | **7. Use the results** | Download GeoTIFFs, report area, population and buildings by class, and screen candidate shelter sites |
 
-**Citizen Mode** is a simpler view of the Kathmandu Valley. Tap a place to get a plain-language result in English or Nepali.
+**Citizen Mode** is a simpler view of the Kathmandu Valley. Tap a place to get a plain-language result in English or Nepali. It downloads about 5 MB of map data the first time.
 
 ![Citizen Mode, showing the result for one place in the Kathmandu Valley](docs/figures/khola-citizen-mode.jpg)
 
@@ -63,7 +63,7 @@ Khola uses GIS-based multi-criteria analysis [1], an approach already applied to
 
 1. **Alignment.** All layers share one grid in UTM Zone 45N (EPSG:32645). Resampling aligns the data but does not add detail to coarser sources.
 2. **Scoring.** Each criterion is divided into classes from 1 (lowest susceptibility) to 5 (highest). By default the breaks come from the chosen area, because published breaks do not always transfer: those for the whole Bagmati basin put 57% of the Kathmandu Valley in a single elevation class.
-3. **Weights.** Weights are equal, set by the user, or derived by the analytic hierarchy process [2].
+3. **Weights.** Weights are equal, set by the user, or derived by the analytic hierarchy process [2]. The recommended setup gives equal weights to elevation, slope, topographic wetness, HAND, distance to river, drainage density and land cover. It is a starting point, not the best set for every place.
 4. **Combination.** The score is the weighted sum *S = Σ wⱼcⱼ*, with weights that add up to 1.
 5. **Missing data.** A cell with no value for any chosen criterion is left blank. Gaps are never treated as real values.
 6. **Validation.** The success-rate curve [8] shows how much observed flooding falls in the highest-ranked land. An area under the curve (AUC) of 0.5 is no better than chance and 1.0 is perfect.
@@ -100,7 +100,7 @@ This repository holds both versions of Khola. The one [online](https://bisheshkh
 | Exposure | Building density | OpenStreetMap | ODbL 1.0 |
 | | Population density | HRSL, scaled to UNFPA projections | CC BY 4.0; CC BY 3.0 IGO |
 
-The exposure and infrastructure layers describe who or what could be affected, not where water goes. Leave them out for a map of physical susceptibility only. If you use METEOR as a criterion, do not also use it to check the map.
+The exposure and infrastructure layers describe who or what could be affected, not where water goes. Leave them out for a map of physical susceptibility only. If you use METEOR as a criterion, do not also use it to check the map; the online version does not allow that comparison.
 
 The full credits are in [DATA-LICENCES.txt](DATA-LICENCES.txt). The prepared layers are in [khola-data-1](https://github.com/bisheshkhanal036-afk/khola-data-1) and [khola-data-2](https://github.com/bisheshkhanal036-afk/khola-data-2).
 
@@ -129,6 +129,8 @@ Citizen Mode in the browser version scores **0.75** against the same kind of rec
 
 - Classes compare places within the chosen area. The same place can change class when the area changes.
 - A 30 m cell is larger than most houses. Building dots take the class of their cell and are not an assessment of a building.
+- Four of the seven recommended criteria describe closeness to water, so they overlap and together make up more than half of the score.
+- A layer that hardly varies in the chosen area gets fixed breaks chosen for the Kathmandu Valley. The tool names any layer this happens to.
 - Incident records favour populated places, and satellite flood maps can miss or misplace water.
 - The Rasuwa 2026 footprint includes debris-flow damage, not only flooding.
 - Shelter results are candidate buildings only. They have not been checked for access, capacity, ownership or structural safety.

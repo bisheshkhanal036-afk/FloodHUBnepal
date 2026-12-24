@@ -35,6 +35,7 @@ const UI = {
     useMyLocation: 'Use my location',
     weight: 'weight',
     privacy: 'Your location stays on this device. The background map comes from OpenStreetMap, which can tell which area you are viewing.',
+    dataUse: 'The first time, this page downloads about 5 MB of map data for the valley.',
     locating: 'Finding you…',
     locationDenied: 'Location permission was declined. Tap the map instead.',
     locationUnavailable: 'Could not get your location. Tap the map instead.',
@@ -64,6 +65,7 @@ const UI = {
     useMyLocation: 'मेरो स्थान प्रयोग गर्नुहोस्',
     weight: 'भार',
     privacy: 'तपाईंको स्थान यही यन्त्रमा रहन्छ। पृष्ठभूमिको नक्सा OpenStreetMap बाट आउँछ, त्यसैले तपाईंले कुन क्षेत्र हेर्दै हुनुहुन्छ भन्ने उसले थाहा पाउन सक्छ।',
+    dataUse: 'पहिलो पटक यो पृष्ठले उपत्यकाको करिब 5 MB नक्सा डाटा डाउनलोड गर्छ।',
     locating: 'स्थान खोज्दै…',
     locationDenied: 'स्थानको अनुमति अस्वीकृत भयो। नक्सामा थिच्नुहोस्।',
     locationUnavailable: 'तपाईंको स्थान पाउन सकिएन। नक्सामा थिच्नुहोस्।',
@@ -74,7 +76,7 @@ const UI = {
     accuracy: 'यो कति सही छ?',
     accuracyBody: (v) =>
       `${v.inventory_years} का ${v.n_flood_points} वास्तविक बाढीका अभिलेखसँग परीक्षण गरिएको ` +
-      `(${v.inventory_source})। अंक: १.० मध्ये ${v.auc.toFixed(2)}, जहाँ ०.५ भनेको अनुमान ` +
+      `(${v.inventory_source})। अंक: 1.0 मध्ये ${v.auc.toFixed(2)}, जहाँ 0.5 भनेको अनुमान ` +
       `भन्दा राम्रो होइन। ${v.note}`,
     langToggle: 'English',
     tapped: 'छानिएको स्थान',
@@ -103,7 +105,7 @@ export default function CitizenView({ onBack }) {
   const markerRef = useRef(null)
   const t = UI[lang]
 
-  useEffect(() => { preloadCitizen() }, [])
+  useEffect(() => { if (!navigator.connection?.saveData) preloadCitizen() }, [])
 
   // --- map -----------------------------------------------------------
   useEffect(() => {
@@ -247,7 +249,7 @@ export default function CitizenView({ onBack }) {
             <button type="button" className="citizen__locate" onClick={useMyLocation}>
               {status === 'loading' && !result ? t.locating : t.useMyLocation}
             </button>
-            {import.meta.env.VITE_NO_SERVER && <p className="citizen__hint">{t.privacy}</p>}
+            {import.meta.env.VITE_NO_SERVER && <p className="citizen__hint">{t.privacy} {t.dataUse}</p>}
             <p className="citizen__hint">{t.instruction}</p>
           </div>
 

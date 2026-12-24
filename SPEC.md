@@ -1899,7 +1899,7 @@ See `.env.example` for the optional settings; copy it to `.env` to use them.
     paper" — its full citation was already buried in a test docstring
     and surfaced properly into `attribution.py`'s new
     `METHODOLOGY_CITATIONS` by this same contribution, correcting a
-    stale "no citation available" note in SPEC.md/HANDOFF.md).
+    stale "no citation available" note in SPEC.md).
     IDW is elevation-blind in a strongly orographic country; this is
     reported as a `source_warnings` entry (the same mechanism
     `twi`/`drainage_density`/`hand` use for their own caveats) whenever
@@ -2756,7 +2756,7 @@ See `.env.example` for the optional settings; copy it to `.env` to use them.
     returns 2,999 verified flood-occurrence POINTS nationwide
     (2011-06-05 to 2026-08-24), 139 of them genuinely within Kathmandu
     Valley (checked directly, not assumed) -- the gap every prior
-    source in `D:\New folder\README.md` hit. Registered as a new
+    source in the local data notes hit. Registered as a new
     `nepal_bipad_flood_points` validation event
     (`app/data/config.py`). A real, live-verified finding along the
     way: `get_observed_flood_mask`/`get_validation_extent_geojson`
@@ -2766,7 +2766,7 @@ See `.env.example` for the optional settings; copy it to `.env` to use them.
     against the real file before registering it, not assumed.
     Full provenance (including the "license not formally verified,
     unlike UNOSAT's confirmed CC BY-SA" caveat) written up in
-    `D:\New folder\README.md`'s own new section.
+    the local data notes' own new section.
   - **Precision/recall/F1/IoU/PR-AUC removed entirely** (not caveated,
     not hidden behind a flag) from both `/validate` and
     `/compare-meteor` -- "the wrong question for a ranking, where the

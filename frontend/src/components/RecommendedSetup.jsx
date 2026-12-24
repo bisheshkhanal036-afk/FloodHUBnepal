@@ -23,7 +23,8 @@ export default function RecommendedSetup() {
       </button>
       <p className="panel__hint">
         {RECOMMENDED_CRITERIA.length} terrain, water and land criteria with equal weights. A sensible starting point,
-        not the best weights for every place. Check the map against recorded floods in your area.
+        not the best weights for every place. Four of them describe closeness to water, so
+        water counts for more than half of the score. Check the map against recorded floods in your area.
       </p>
     </div>
   )

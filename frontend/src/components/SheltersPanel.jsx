@@ -10,6 +10,7 @@
 // map-overlay infographic the way the full report does.
 import { identifyShelterSites } from '../api/client'
 import { newRequestId, surfaceRequest, useAppState } from '../state/AppStateContext'
+import AttributionList from './AttributionList'
 import ErrorNotice from './ErrorNotice'
 
 export default function SheltersPanel() {
@@ -75,6 +76,7 @@ export default function SheltersPanel() {
               ))}
             </ol>
           )}
+          <AttributionList items={result.attribution} />
         </>
       )}
     </div>

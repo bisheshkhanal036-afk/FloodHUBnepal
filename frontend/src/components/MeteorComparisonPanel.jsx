@@ -41,11 +41,13 @@ export default function MeteorComparisonPanel() {
   if (state.overlay.status !== 'loaded') return null
 
   const { status, result, error } = state.meteorComparison
+  // Comparing a map with one of its own inputs would look like agreement whatever the map is worth.
+  const circular = !!state.overlay.criteriaUsed?.some((c) => c.id === 'flood_hazard_meteor')
 
   async function handleCompare() {
     // Same double-click/double-Enter guard ReportPanel's own
     // handleGenerateReport documents.
-    if (status === 'loading') return
+    if (status === 'loading' || circular) return
     const requestId = newRequestId()
     dispatch({ type: 'METEOR_COMPARISON_LOADING', requestId })
     try {
@@ -63,7 +65,14 @@ export default function MeteorComparisonPanel() {
         against a real, satellite-observed flood extent instead.
       </p>
 
-      <button type="button" className="compute-button" disabled={status === 'loading'} onClick={handleCompare}>
+      {circular && (
+        <p className="field-warning">
+          This map already uses METEOR as a criterion, so comparing it with METEOR would only check the map against
+          itself. Compute a map without METEOR to compare them.
+        </p>
+      )}
+
+      <button type="button" className="compute-button" disabled={status === 'loading' || circular} onClick={handleCompare}>
         {status === 'loading' ? 'Comparing…' : result ? 'Re-compare' : 'Compare to METEOR'}
       </button>
 

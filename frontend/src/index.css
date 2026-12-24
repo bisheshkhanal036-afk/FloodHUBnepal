@@ -1994,7 +1994,7 @@ input[type='radio'] {
 }
 
 .meteor-flood-legend__title {
-  margin: 0 0 0.3rem;
+  cursor: pointer;
   color: var(--color-text);
   font-weight: 600;
 }
@@ -2005,7 +2005,7 @@ input[type='radio'] {
   max-width: 110px;
 }
 
-.meteor-flood-legend__depths { margin: 0; padding: 0; list-style: none; text-align: left; line-height: 1.7; }
+.meteor-flood-legend__depths { margin: 0.3rem 0 0; padding: 0; list-style: none; text-align: left; line-height: 1.7; }
 .meteor-flood-legend__depths span {
   display: inline-block;
   width: 14px;
@@ -3476,6 +3476,12 @@ input[type='radio'] {
   .report-overlay__close,
   .data-gap-notice__close { width: 2.75rem; height: 2.75rem; flex: none; padding: 0; }
   .data-gap-notice__close { top: 0; right: 0; }
+
+  .meteor-flood-legend { bottom: 2.25rem; right: var(--space-2); padding-block: 0; }
+  .meteor-flood-legend__title { padding: 0.8rem 0; }
+  .meteor-flood-legend[open] { padding-bottom: var(--space-2); }
+  .meteor-flood-legend ~ .data-gap-notice,
+  .data-gap-notice:has(~ .meteor-flood-legend) { bottom: 5.5rem; }
 
   .maplibregl-ctrl-group button { width: 2.75rem !important; height: 2.75rem !important; }
 

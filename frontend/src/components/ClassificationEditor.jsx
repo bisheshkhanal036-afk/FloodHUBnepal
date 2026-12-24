@@ -112,7 +112,7 @@ function ContinuousEditor({ criterion, entry, aoi, streamThresholdCells, dispatc
         <p className="panel__hint">These are placeholders. The breaks are worked out once you choose an area.</p>
       )}
       {method === 'manual' && fetch.tooUniform && (
-        <p className="panel__hint">This layer hardly varies in your area, so standard breaks are used. Check that they suit it.</p>
+        <p className="panel__hint">This layer hardly varies in your area, so fixed breaks chosen for the Kathmandu Valley are used. Check that they suit it.</p>
       )}
       {fetch.status === 'loading' && method !== 'manual' && (
         <p className="panel__hint">Computing {METHODS.find((m) => m.id === method).label.toLowerCase()} breaks…</p>

@@ -19,6 +19,11 @@ def test_depth_classes():
     assert tiles.depth_class(depth).tolist() == [0, 0, 1, 1, 2, 3, 4, 4, 5]
 
 
+def test_flood_is_kept_over_permanent_water_when_zoomed_out():
+    classes = np.array([[5, 1, 5, 5], [0, 3, 0, 5], [0, 0, 5, 5], [0, 0, 5, 2]], "uint8")
+    assert tiles.halve(classes).tolist() == [[3, 5], [0, 2]]
+
+
 def test_a_place_is_on_the_right_tile_at_every_zoom(tmp_path):
     depth = np.full((600, 600), -9999.0, "float32")  # half a degree from 85 E, 28 N
     depth[300:303, 300:303] = 3.0  # around 85.25125 E, 27.74875 N
